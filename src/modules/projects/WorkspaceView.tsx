@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { PartListPanel } from "../parts";
 import { createEmptyPatternDocument, type PatternDocument } from "../pattern-domain";
+import { typeScriptPatternEngine, type RoundValidationMetrics } from "../pattern-validator";
 import { PuzzleEditor } from "../puzzle-editor";
 import { usePatternSync } from "../sync";
 import { TextEditorPanel } from "../text-editor";
@@ -87,6 +88,23 @@ export function WorkspaceView({
       onCommitDocument: onUpdateActivePattern,
     });
 
+  const validation = useMemo(
+    () => typeScriptPatternEngine.validate(syncState.canonicalDocument),
+    [syncState.canonicalDocument],
+  );
+
+  const roundMetricsMap = useMemo(() => {
+    const map = new Map<string, RoundValidationMetrics>();
+    for (const round of validation.rounds) {
+      map.set(round.nodeId, round);
+    }
+    return map;
+  }, [validation.rounds]);
+
+  // Saat draft teks invalid (syntax error), tampilkan error parser; jika valid, tampilkan diagnostik validator
+  const activeDiagnostics =
+    syncState.syncStatus === "invalid" ? syncState.diagnostics : validation.diagnostics;
+
   const activeTargetLabel =
     project.constructionMode === "continuous"
       ? "Continuous Pattern"
@@ -94,8 +112,8 @@ export function WorkspaceView({
         ? activePart.name
         : "No part selected";
 
-  const errorCount = syncState.diagnostics.filter((item) => item.severity === "error").length;
-  const warningCount = syncState.diagnostics.filter((item) => item.severity === "warning").length;
+  const errorCount = activeDiagnostics.filter((item) => item.severity === "error").length;
+  const warningCount = activeDiagnostics.filter((item) => item.severity === "warning").length;
 
   const handleSwitchEditorMode = (nextMode: EditorMode) => {
     if (editorMode === "text" && nextMode === "puzzle") {
@@ -309,6 +327,7 @@ export function WorkspaceView({
                 <PuzzleEditor
                   document={syncState.canonicalDocument}
                   syncStatus={syncState.syncStatus}
+                  roundMetrics={roundMetricsMap}
                   onChange={handlePuzzleChange}
                 />
               </section>
@@ -320,7 +339,7 @@ export function WorkspaceView({
                 <TextEditorPanel
                   draftText={syncState.draftText}
                   syncStatus={syncState.syncStatus}
-                  diagnostics={syncState.diagnostics}
+                  diagnostics={activeDiagnostics}
                   onChange={handleTextChange}
                   onFormatCanonical={handleNormalizeText}
                   onBlurFlush={() => flushTextDraft()}
@@ -340,9 +359,9 @@ export function WorkspaceView({
               <p className="text-xs leading-relaxed text-stone-600">
                 {syncState.canonicalDocument.instructions.length === 0
                   ? "Empty preview state. Add a supported pattern to render a 3D approximation in Phase 5."
-                  : `Valid canonical pattern ready (${syncState.canonicalDocument.instructions.length} ${
-                      syncState.canonicalDocument.instructions.length === 1 ? "entry" : "entries"
-                    }). 3D mesh generation connects in Phase 5.`}
+                  : `Pattern ready (${validation.rounds.length} ${
+                      validation.rounds.length === 1 ? "round/row" : "rounds/rows"
+                    }, final stitch count: ${validation.finalStitchCount}). 3D mesh generation connects in Phase 5.`}
               </p>
             </div>
           </div>
@@ -374,13 +393,14 @@ export function WorkspaceView({
         className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 bg-white px-4 py-2 text-xs text-stone-600"
       >
         <span>
-          Validation: {errorCount === 0 ? "Valid syntax" : "Syntax errors"} ({errorCount}{" "}
-          {errorCount === 1 ? "error" : "errors"}, {warningCount}{" "}
+          Validation:{" "}
+          {errorCount > 0 ? "Errors found" : warningCount > 0 ? "Valid with warnings" : "Valid"} (
+          {errorCount} {errorCount === 1 ? "error" : "errors"}, {warningCount}{" "}
           {warningCount === 1 ? "warning" : "warnings"}) · Schema v{project.schemaVersion}
         </span>
         <span>
-          Rounds/Entries: {syncState.canonicalDocument.instructions.length} · Sync:{" "}
-          {syncState.syncStatus}
+          Final Stitch Count: {validation.finalStitchCount} · Total Worked:{" "}
+          {validation.totalStitchesWorked} · Sync: {syncState.syncStatus}
         </span>
       </footer>
     </div>

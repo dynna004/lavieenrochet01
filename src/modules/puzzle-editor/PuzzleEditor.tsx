@@ -36,12 +36,14 @@ import {
   type StitchKind,
 } from "../pattern-domain";
 import { MAX_REPEAT_TIMES, MAX_STITCH_COUNT } from "../pattern-parser";
+import type { RoundValidationMetrics } from "../pattern-validator";
 import type { SyncStatus } from "../sync";
 import { ValidatedNumberInput } from "./ValidatedNumberInput";
 
 interface PuzzleEditorProps {
   document: PatternDocument;
   syncStatus: SyncStatus;
+  roundMetrics?: Map<string, RoundValidationMetrics>;
   onChange: (nextDocument: PatternDocument) => void;
 }
 
@@ -332,6 +334,7 @@ function SortableBlockItem({
 
 interface SortableRoundCardProps {
   node: Extract<PatternNode, { type: "round" | "row" }>;
+  metrics?: RoundValidationMetrics;
   index: number;
   totalTopLevel: number;
   onUpdateNode: (nodeId: string, updater: (node: PatternNode) => PatternNode) => void;
@@ -344,6 +347,7 @@ interface SortableRoundCardProps {
 
 function SortableRoundCard({
   node,
+  metrics,
   index,
   totalTopLevel,
   onUpdateNode,
@@ -370,6 +374,14 @@ function SortableRoundCard({
   };
 
   const label = node.type === "round" ? "Round" : "Row";
+  const roundErrors = metrics?.diagnostics.filter((d) => d.severity === "error") ?? [];
+  const roundWarnings = metrics?.diagnostics.filter((d) => d.severity === "warning") ?? [];
+  const countBadgeStyle =
+    roundErrors.length > 0
+      ? "border-red-300 bg-red-50 text-red-800"
+      : roundWarnings.length > 0
+        ? "border-amber-300 bg-amber-50 text-amber-900"
+        : "border-emerald-200 bg-emerald-50 text-emerald-800";
 
   const handleDeclaredChange = (raw: string) => {
     setDeclaredInput(raw);
@@ -461,6 +473,14 @@ function SortableRoundCard({
               </span>
             )}
           </span>
+          {metrics && (
+            <span
+              aria-label={`Calculated stitch count for ${label} ${node.number}`}
+              className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${countBadgeStyle}`}
+            >
+              {metrics.calculatedCount} st
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1">
@@ -542,11 +562,28 @@ function SortableRoundCard({
           </button>
         ))}
       </div>
+
+      {metrics && metrics.diagnostics.length > 0 && (
+        <ul className="mt-3 space-y-1 border-t border-stone-100 pt-2.5 text-xs">
+          {metrics.diagnostics.map((diag, diagIdx) => (
+            <li
+              key={`${diag.code}-${diagIdx}`}
+              className={`rounded px-2 py-1 ${
+                diag.severity === "error"
+                  ? "border border-red-200 bg-red-50 text-red-900"
+                  : "border border-amber-200 bg-amber-50 text-amber-950"
+              }`}
+            >
+              <span className="font-semibold uppercase">{diag.severity}</span>: {diag.message}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
 
-export function PuzzleEditor({ document, syncStatus, onChange }: PuzzleEditorProps) {
+export function PuzzleEditor({ document, syncStatus, roundMetrics, onChange }: PuzzleEditorProps) {
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -647,6 +684,7 @@ export function PuzzleEditor({ document, syncStatus, onChange }: PuzzleEditorPro
                     <SortableRoundCard
                       key={node.id}
                       node={node}
+                      metrics={roundMetrics?.get(node.id)}
                       index={index}
                       totalTopLevel={document.instructions.length}
                       onUpdateNode={handleUpdateNode}

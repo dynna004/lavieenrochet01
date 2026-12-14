@@ -1,2 +1,4 @@
-// Pattern validator and stitch-count diagnostics boundary (implemented starting in Phase 4).
-export {};
+export { PATTERN_ENGINE_CONTRACT_VERSION, typeScriptPatternEngine } from "./engine";
+export { PATTERN_FIXTURES, type PatternFixture } from "./fixtures";
+export type { PatternEngine, PatternValidationResult, RoundValidationMetrics } from "./types";
+export { validatePatternDocument } from "./validatePattern";

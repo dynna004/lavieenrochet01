@@ -122,4 +122,33 @@ describe("Dual-editor synchronization in Workspace (T-03, T-04, T-05)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/Enter an integer/);
     await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
   });
+
+  it("displays live calculated stitch counts and validation diagnostics across both editors (T-07)", async () => {
+    await openFreshProject("t07-validation-ui", "Count Check");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    const textarea = screen.getByLabelText("Crochet pattern text editor");
+
+    fireEvent.change(textarea, {
+      target: { value: "Round 1: MR 6 SC (6)\nRound 2: INC x6 (10)" },
+    });
+    fireEvent.blur(textarea);
+
+    // Validator error appears in Text Editor diagnostics and bottom status bar
+    expect(
+      screen.getByText(/Declared count \(10\) does not match calculated count \(12\)/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Final Stitch Count: 12/)).toBeInTheDocument();
+    expect(screen.getByText(/Errors found \(1 error, 0 warnings\)/)).toBeInTheDocument();
+
+    // Switch to Puzzle Editor -> per-round calculated stitch badges and inline error appear
+    fireEvent.click(screen.getByRole("tab", { name: "Puzzle Editor" }));
+    expect(screen.getByLabelText("Calculated stitch count for Round 1")).toHaveTextContent("6 st");
+    expect(screen.getByLabelText("Calculated stitch count for Round 2")).toHaveTextContent("12 st");
+    expect(
+      screen.getByText(/Declared count \(10\) does not match calculated count \(12\)/),
+    ).toBeInTheDocument();
+
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+  });
 });
