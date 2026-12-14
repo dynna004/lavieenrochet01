@@ -101,7 +101,7 @@ export function ThreeAmigurumiCanvas({
   );
 
   return (
-    <div className="h-64 w-full overflow-hidden rounded-lg border border-stone-200 bg-[#f5f1eb]">
+    <div className="h-[420px] w-full overflow-hidden rounded-xl border border-stone-200 bg-[#f5f1eb] lg:h-[520px]">
       <Canvas camera={{ position: [0, 1.3, 4.2], fov: 42 }} dpr={[1, 2]}>
         <color attach="background" args={["#f5f1eb"]} />
 
@@ -127,4 +127,3 @@ export function ThreeAmigurumiCanvas({
     </div>
   );
 }
-

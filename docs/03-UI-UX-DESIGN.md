@@ -26,9 +26,9 @@ The workspace is the primary authoring environment.
 
 Suggested desktop layout:
 - **Top bar:** project name, save status, undo/redo (when implemented), settings.
-- **Left panel:** part list and pattern structure.
-- **Center panel:** editor area with Puzzle and Text modes.
-- **Right panel:** 3D preview and appearance controls.
+- **Left panel:** part list and construction mode controls.
+- **Center panel (largest viewport):** 3D preview stage, part transform, and appearance controls.
+- **Right panel:** pattern editor area with Puzzle and Text modes.
 - **Bottom/status area:** validation messages, stitch count, and processing status.
 
 Panels should be resizable or collapsible if practical, but this is not required for the first UI prototype.

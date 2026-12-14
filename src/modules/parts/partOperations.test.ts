@@ -1,4 +1,12 @@
-import { addPart, createPart, removePart, renamePart, reorderPart } from "./partOperations";
+import {
+  addPart,
+  createPart,
+  removePart,
+  renamePart,
+  reorderPart,
+  togglePartVisibility,
+  updatePartColor,
+} from "./partOperations";
 
 describe("partOperations", () => {
   it("adds parts with sequential order without mutating existing parts", () => {
@@ -65,5 +73,19 @@ describe("partOperations", () => {
     const removeLast = removePart(removeActive.parts, body.id, body.id);
     expect(removeLast.parts).toEqual([]);
     expect(removeLast.nextActivePartId).toBeNull();
+  });
+
+  it("updates part color without modifying pattern and toggles visibility cleanly", () => {
+    const head = createPart("Head", 0);
+    const recolored = updatePartColor([head], head.id, "#7b9e89");
+
+    expect(recolored[0].appearance.color).toBe("#7b9e89");
+    expect(recolored[0].pattern).toBe(head.pattern);
+
+    const hidden = togglePartVisibility(recolored, head.id);
+    expect(hidden[0].visible).toBe(false);
+
+    const shown = togglePartVisibility(hidden, head.id);
+    expect(shown[0].visible).toBe(true);
   });
 });

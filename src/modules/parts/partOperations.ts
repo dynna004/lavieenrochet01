@@ -127,3 +127,28 @@ export function updatePartTransform(
 ): AmigurumiPart[] {
   return parts.map((part) => (part.id === partId ? { ...part, transform } : part));
 }
+
+/**
+ * Mengubah warna benang satu part secara immutable tanpa menyentuh `pattern` (FR-10).
+ */
+export function updatePartColor(
+  parts: AmigurumiPart[],
+  partId: string,
+  color: string,
+): AmigurumiPart[] {
+  const trimmed = color.trim();
+  if (!trimmed) {
+    return parts;
+  }
+
+  return parts.map((part) =>
+    part.id === partId ? { ...part, appearance: { ...part.appearance, color: trimmed } } : part,
+  );
+}
+
+/**
+ * Mengubah status visibilitas (`visible`) satu part untuk menampilkan/menyembunyikannya di 3D Preview.
+ */
+export function togglePartVisibility(parts: AmigurumiPart[], partId: string): AmigurumiPart[] {
+  return parts.map((part) => (part.id === partId ? { ...part, visible: !part.visible } : part));
+}

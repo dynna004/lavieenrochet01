@@ -123,7 +123,7 @@ export function ScenePreviewPanel({
         <div
           role="region"
           aria-label="3D preview viewport"
-          className="flex h-64 flex-col items-center justify-center rounded-lg border border-dashed border-stone-300 bg-stone-50 p-4 text-center"
+          className="flex h-[420px] flex-col items-center justify-center rounded-xl border border-dashed border-stone-300 bg-stone-50 p-6 text-center lg:h-[520px]"
         >
           <p className="text-xs font-semibold text-stone-800">
             {assembly.status === "unsupported"
@@ -141,7 +141,7 @@ export function ScenePreviewPanel({
             <SceneErrorBoundary resetKey={resetKey}>
               <Suspense
                 fallback={
-                  <div className="flex h-64 items-center justify-center rounded-lg border border-stone-200 bg-stone-50 text-xs text-stone-600">
+                  <div className="flex h-[420px] items-center justify-center rounded-xl border border-stone-200 bg-stone-50 text-xs text-stone-600 lg:h-[520px]">
                     Loading 3D scene...
                   </div>
                 }
@@ -156,7 +156,7 @@ export function ScenePreviewPanel({
             </SceneErrorBoundary>
           ) : (
             /* Ringkasan scene aksesibel saat berjalan di lingkungan tanpa WebGL (mis. jsdom test) */
-            <div className="flex h-48 flex-col justify-between rounded-lg border border-stone-200 bg-[#f5f1eb] p-3 text-xs text-stone-700">
+            <div className="flex min-h-[320px] flex-col justify-between rounded-xl border border-stone-200 bg-[#f5f1eb] p-4 text-xs text-stone-700 lg:min-h-[420px]">
               <p className="font-medium text-stone-800">
                 3D Approximation Active ({renderableParts.length}{" "}
                 {renderableParts.length === 1 ? "part" : "parts"} rendered)
@@ -223,7 +223,7 @@ export function ScenePreviewPanel({
             </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {(["X", "Y", "Z"] as const).map((axisLabel, idx) => {
               const axisIndex = idx as 0 | 1 | 2;
               return (
@@ -240,21 +240,21 @@ export function ScenePreviewPanel({
                 </label>
               );
             })}
-          </div>
 
-          <label className="flex items-center justify-between gap-2 text-[11px] text-stone-600">
-            <span>Uniform Scale</span>
-            <input
-              type="number"
-              step="0.1"
-              min="0.2"
-              max="5"
-              aria-label={`${activePart.name} Scale`}
-              value={activePart.transform.scale[0]}
-              onChange={(event) => handleUniformScaleChange(event.target.value)}
-              className="w-24 rounded border border-stone-300 bg-white px-2 py-1 text-xs text-stone-900"
-            />
-          </label>
+            <label className="flex flex-col text-[11px] text-stone-600">
+              <span>Scale</span>
+              <input
+                type="number"
+                step="0.1"
+                min="0.2"
+                max="5"
+                aria-label={`${activePart.name} Scale`}
+                value={activePart.transform.scale[0]}
+                onChange={(event) => handleUniformScaleChange(event.target.value)}
+                className="mt-0.5 rounded border border-stone-300 bg-white px-2 py-1 text-xs text-stone-900"
+              />
+            </label>
+          </div>
         </div>
       )}
     </div>

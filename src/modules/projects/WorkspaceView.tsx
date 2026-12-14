@@ -1,13 +1,24 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { buildSceneAssembly } from "../geometry";
 import { PartListPanel, type PartTransform } from "../parts";
 import { createEmptyPatternDocument, type PatternDocument } from "../pattern-domain";
 import { typeScriptPatternEngine, type RoundValidationMetrics } from "../pattern-validator";
 import { PuzzleEditor } from "../puzzle-editor";
-import { ScenePreviewPanel } from "../scene";
+import { ScenePreviewPanel, YarnColorControls } from "../scene";
 import { usePatternSync } from "../sync";
 import { TextEditorPanel } from "../text-editor";
 import type { ConstructionMode, Project } from "./types";
+
+const SAMPLE_SPHERE_PATTERN = [
+  "Round 1: MR 6 SC (6)",
+  "Round 2: INC x6 (12)",
+  "Round 3: (SC, INC) x6 (18)",
+  "Round 4: (2 SC, INC) x6 (24)",
+  "Round 5: 24 SC (24)",
+  "Round 6: (2 SC, DEC) x6 (18)",
+  "Round 7: (SC, DEC) x6 (12)",
+  "Round 8: DEC x6 (6)",
+].join("\n");
 
 type EditorMode = "puzzle" | "text";
 
@@ -26,8 +37,11 @@ interface WorkspaceViewProps {
   onAddPart: (name: string) => void;
   onRenamePart: (partId: string, nextName: string) => void;
   onReorderPart: (partId: string, direction: "up" | "down") => void;
+  onTogglePartVisibility: (partId: string) => void;
   onRemovePart: (partId: string) => void;
   onUpdatePartTransform: (partId: string, nextTransform: PartTransform) => void;
+  onUpdatePartColor: (partId: string, nextColor: string) => void;
+  onUpdateContinuousColor: (nextColor: string) => void;
   onUpdateActivePattern: (nextPattern: PatternDocument) => void;
 }
 
@@ -58,8 +72,11 @@ export function WorkspaceView({
   onAddPart,
   onRenamePart,
   onReorderPart,
+  onTogglePartVisibility,
   onRemovePart,
   onUpdatePartTransform,
+  onUpdatePartColor,
+  onUpdateContinuousColor,
   onUpdateActivePattern,
 }: WorkspaceViewProps) {
   const [editorMode, setEditorMode] = useState<EditorMode>("puzzle");
@@ -127,6 +144,30 @@ export function WorkspaceView({
       flushTextDraft();
     }
     setEditorMode(nextMode);
+  };
+
+  // Pintasan keyboard Ctrl+S / Cmd+S untuk menyimpan segera dari mana saja di Workspace
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        flushTextDraft();
+        void onSaveNow();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [flushTextDraft, onSaveNow]);
+
+  const handleLoadSampleSphere = () => {
+    const parsed = typeScriptPatternEngine.parse(
+      SAMPLE_SPHERE_PATTERN,
+      syncState.canonicalDocument.id,
+    );
+    if (parsed.ok) {
+      handlePuzzleChange(parsed.document);
+    }
   };
 
   const handleTitleSubmit = (event: FormEvent) => {
@@ -253,7 +294,13 @@ export function WorkspaceView({
         Desktop workspace recommended for side-by-side pattern editing and 3D inspection.
       </div>
 
-      <div className="grid flex-1 grid-cols-1 gap-4 p-4 lg:grid-cols-[260px_minmax(0,1fr)_320px]">
+      {/*
+       * Tata letak desktop 3 kolom:
+       * - Kiri (230px): daftar part & mode konstruksi
+       * - Tengah (paling besar, 1.25fr): 3D Preview + Transform & Appearance
+       * - Kanan (0.9fr, min 360px): Pattern Editor (Puzzle & Text)
+       */}
+      <div className="grid flex-1 grid-cols-1 gap-4 p-4 lg:grid-cols-[230px_minmax(0,1.25fr)_minmax(360px,0.9fr)]">
         <PartListPanel
           constructionMode={project.constructionMode}
           parts={project.parts}
@@ -272,8 +319,45 @@ export function WorkspaceView({
           }}
           onRenamePart={onRenamePart}
           onReorderPart={onReorderPart}
+          onTogglePartVisibility={onTogglePartVisibility}
           onRemovePart={onRemovePart}
         />
+
+        <section
+          aria-label="3D preview and appearance"
+          className="flex flex-col gap-4 rounded-xl border border-stone-200 bg-white p-4 shadow-2xs"
+        >
+          <ScenePreviewPanel
+            assembly={sceneAssembly}
+            activePart={activePart}
+            isDraftInvalid={syncState.syncStatus === "invalid"}
+            onSelectPart={(partId) => {
+              flushTextDraft();
+              onSelectPart(partId);
+            }}
+            onUpdatePartTransform={onUpdatePartTransform}
+          />
+
+          <div className="border-t border-stone-200 pt-3">
+            {project.constructionMode === "continuous" ? (
+              <YarnColorControls
+                targetLabel="Continuous Pattern"
+                color={project.appearance.defaultColor}
+                onChangeColor={onUpdateContinuousColor}
+              />
+            ) : activePart ? (
+              <YarnColorControls
+                targetLabel={activePart.name}
+                color={activePart.appearance.color}
+                onChangeColor={(nextColor) => onUpdatePartColor(activePart.id, nextColor)}
+              />
+            ) : (
+              <p className="text-xs text-stone-600">
+                Select or add a part to customize its yarn color.
+              </p>
+            )}
+          </div>
+        </section>
 
         <main
           aria-label="Pattern editor"
@@ -312,12 +396,23 @@ export function WorkspaceView({
                 Text Editor
               </button>
             </div>
-            <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-xs font-medium text-stone-700">
-              Target: {activeTargetLabel}
-            </span>
+            <div className="flex items-center gap-2">
+              {hasActiveTarget && syncState.canonicalDocument.instructions.length === 0 && (
+                <button
+                  type="button"
+                  onClick={handleLoadSampleSphere}
+                  className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 transition hover:bg-amber-100"
+                >
+                  Load Sample Sphere
+                </button>
+              )}
+              <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-xs font-medium text-stone-700">
+                Target: {activeTargetLabel}
+              </span>
+            </div>
           </div>
 
-          <div className="flex-1 p-5">
+          <div className="flex-1 overflow-y-auto p-4">
             {!hasActiveTarget ? (
               <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50 p-6 text-center">
                 <h2 className="text-base font-semibold text-stone-900">No Active Part Selected</h2>
@@ -355,42 +450,6 @@ export function WorkspaceView({
             )}
           </div>
         </main>
-
-        <aside
-          aria-label="3D preview and appearance"
-          className="flex flex-col gap-4 rounded-xl border border-stone-200 bg-white p-4 shadow-2xs"
-        >
-          <ScenePreviewPanel
-            assembly={sceneAssembly}
-            activePart={activePart}
-            isDraftInvalid={syncState.syncStatus === "invalid"}
-            onSelectPart={(partId) => {
-              flushTextDraft();
-              onSelectPart(partId);
-            }}
-            onUpdatePartTransform={onUpdatePartTransform}
-          />
-
-          <div className="border-t border-stone-200 pt-4">
-            <h3 className="text-sm font-semibold text-stone-900">Appearance</h3>
-            {activePart ? (
-              <div className="mt-2 flex items-center gap-2 text-xs text-stone-700">
-                <span
-                  aria-hidden="true"
-                  className="h-4 w-4 rounded-full border border-stone-300"
-                  style={{ backgroundColor: activePart.appearance.color }}
-                />
-                <span>
-                  {activePart.name} color: <code>{activePart.appearance.color}</code>
-                </span>
-              </div>
-            ) : (
-              <p className="mt-1 text-xs text-stone-600">
-                Per-part yarn color controls will be connected in Phase 6.
-              </p>
-            )}
-          </div>
-        </aside>
       </div>
 
       <footer

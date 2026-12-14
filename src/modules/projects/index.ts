@@ -3,6 +3,7 @@ export {
   createProject,
   switchConstructionMode,
   touchProject,
+  updateProjectDefaultColor,
   updateProjectMetadata,
 } from "./projectOperations";
 export {

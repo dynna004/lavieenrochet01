@@ -6,6 +6,8 @@ export {
   removePart,
   renamePart,
   reorderPart,
+  togglePartVisibility,
+  updatePartColor,
   updatePartTransform,
 } from "./partOperations";
 export {

@@ -131,5 +131,45 @@ describe("3D Preview & Part Assembly (T-08, T-09)", () => {
       consoleSpy.mockRestore();
     }
   });
-});
 
+  it("persists part yarn color changes across reload without altering pattern and toggles visibility (T-10)", async () => {
+    const { factory, dbName, unmount } = await createAndOpenProject("t10-color", "Color Bear");
+
+    // Load sample sphere via 1-click starter action
+    fireEvent.click(screen.getByRole("button", { name: "Load Sample Sphere" }));
+    expect(screen.getByLabelText("3D preview status")).toHaveTextContent("Ready");
+    expect(screen.getByText(/sphere/)).toBeInTheDocument();
+
+    // Change Head color to Sage (#7b9e89)
+    fireEvent.click(screen.getByRole("button", { name: "Set Head color to Sage" }));
+    expect(screen.getByText("#7b9e89")).toBeInTheDocument();
+
+    // Verify pattern data was NOT modified by color change
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    const textarea = screen.getByLabelText("Crochet pattern text editor") as HTMLTextAreaElement;
+    expect(textarea.value).toContain("Round 1: MR 6 SC (6)");
+    expect(textarea.value).toContain("Round 8: DEC x6 (6)");
+
+    // Hide Head -> preview shows Empty (0 visible parts), then Show Head -> Ready again
+    fireEvent.click(screen.getByRole("button", { name: "Hide Head in 3D" }));
+    expect(screen.getByLabelText("3D preview status")).toHaveTextContent("Empty");
+    expect(screen.getByText("Hidden")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show Head in 3D" }));
+    expect(screen.getByLabelText("3D preview status")).toHaveTextContent("Ready");
+
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+
+    // Reload from IndexedDB and verify yarn color was restored (T-10)
+    unmount();
+    const reloadedRepo = new IndexedDbProjectRepository({ dbName, indexedDbFactory: factory });
+    render(<App repository={reloadedRepo} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(screen.getByText("#7b9e89")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Set Head color to Sage" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+});

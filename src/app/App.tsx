@@ -8,6 +8,8 @@ import {
   removePart,
   renamePart,
   reorderPart,
+  togglePartVisibility,
+  updatePartColor,
   updatePartTransform,
   type PartTransform,
 } from "../modules/parts";
@@ -17,6 +19,7 @@ import {
   DashboardView,
   switchConstructionMode,
   touchProject,
+  updateProjectDefaultColor,
   updateProjectMetadata,
   WorkspaceView,
   type ConstructionMode,
@@ -270,6 +273,40 @@ export function App({ repository }: AppProps) {
     [commitActiveProjectUpdate],
   );
 
+  /** Mengubah warna benang satu part tanpa mengubah data pola (FR-10 / T-10). */
+  const handleUpdatePartColor = useCallback(
+    (partId: string, nextColor: string) => {
+      commitActiveProjectUpdate((current) =>
+        touchProject({
+          ...current,
+          parts: updatePartColor(current.parts, partId, nextColor),
+        }),
+      );
+    },
+    [commitActiveProjectUpdate],
+  );
+
+  /** Mengubah warna benang pada mode Continuous tanpa mengubah data pola (FR-10). */
+  const handleUpdateContinuousColor = useCallback(
+    (nextColor: string) => {
+      commitActiveProjectUpdate((current) => updateProjectDefaultColor(current, nextColor));
+    },
+    [commitActiveProjectUpdate],
+  );
+
+  /** Menampilkan atau menyembunyikan part tertentu di 3D Preview. */
+  const handleTogglePartVisibility = useCallback(
+    (partId: string) => {
+      commitActiveProjectUpdate((current) =>
+        touchProject({
+          ...current,
+          parts: togglePartVisibility(current.parts, partId),
+        }),
+      );
+    },
+    [commitActiveProjectUpdate],
+  );
+
   /**
    * Memperbarui `PatternDocument` milik target aktif (part aktif pada mode part-based,
    * atau `continuousPattern` pada mode continuous) lalu otomatis menyimpannya ke IndexedDB.
@@ -322,8 +359,11 @@ export function App({ repository }: AppProps) {
         onAddPart={handleAddPart}
         onRenamePart={handleRenamePart}
         onReorderPart={handleReorderPart}
+        onTogglePartVisibility={handleTogglePartVisibility}
         onRemovePart={handleRemovePart}
         onUpdatePartTransform={handleUpdatePartTransform}
+        onUpdatePartColor={handleUpdatePartColor}
+        onUpdateContinuousColor={handleUpdateContinuousColor}
         onUpdateActivePattern={handleUpdateActivePattern}
       />
     );

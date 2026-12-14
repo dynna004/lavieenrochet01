@@ -11,6 +11,7 @@ interface PartListPanelProps {
   onAddPart: (name: string) => void;
   onRenamePart: (partId: string, nextName: string) => void;
   onReorderPart: (partId: string, direction: "up" | "down") => void;
+  onTogglePartVisibility: (partId: string) => void;
   onRemovePart: (partId: string) => void;
 }
 
@@ -23,6 +24,7 @@ export function PartListPanel({
   onAddPart,
   onRenamePart,
   onReorderPart,
+  onTogglePartVisibility,
   onRemovePart,
 }: PartListPanelProps) {
   const [isAdding, setIsAdding] = useState(false);
@@ -256,7 +258,9 @@ export function PartListPanel({
                           type="button"
                           aria-current={isActive ? "true" : undefined}
                           onClick={() => onSelectPart(part.id)}
-                          className="flex w-full items-center gap-2 text-left"
+                          className={`flex w-full items-center gap-2 text-left ${
+                            part.visible ? "" : "opacity-60"
+                          }`}
                         >
                           <span
                             aria-hidden="true"
@@ -266,9 +270,25 @@ export function PartListPanel({
                           <span className="truncate text-sm font-medium text-stone-900">
                             {part.name}
                           </span>
+                          {!part.visible && (
+                            <span className="ml-auto rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-medium text-stone-500">
+                              Hidden
+                            </span>
+                          )}
                         </button>
 
                         <div className="flex flex-wrap items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label={
+                              part.visible ? `Hide ${part.name} in 3D` : `Show ${part.name} in 3D`
+                            }
+                            aria-pressed={part.visible}
+                            onClick={() => onTogglePartVisibility(part.id)}
+                            className="rounded border border-stone-200 bg-white px-1.5 py-0.5 text-[11px] text-stone-700 transition hover:bg-stone-100"
+                          >
+                            {part.visible ? "Hide" : "Show"}
+                          </button>
                           <button
                             type="button"
                             aria-label={`Move ${part.name} up`}

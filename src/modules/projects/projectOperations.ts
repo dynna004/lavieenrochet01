@@ -81,3 +81,22 @@ export function switchConstructionMode(project: Project, nextMode: ConstructionM
     continuousPattern: project.continuousPattern ?? createEmptyPatternDocument(),
   });
 }
+
+/**
+ * Memperbarui warna benang default proyek (dipakai pada mode Continuous)
+ * tanpa mengubah data pola crochet apa pun (FR-10).
+ */
+export function updateProjectDefaultColor(project: Project, color: string): Project {
+  const trimmed = color.trim();
+  if (!trimmed) {
+    return project;
+  }
+
+  return touchProject({
+    ...project,
+    appearance: {
+      ...project.appearance,
+      defaultColor: trimmed,
+    },
+  });
+}
