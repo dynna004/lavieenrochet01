@@ -1,0 +1,154 @@
+/**
+ * Panel Text Editor pola crochet.
+ * - Di browser nyata: memuat `MonacoCrochetEditor` secara lazy (code-split) agar bundle awal ringan.
+ * - Saat loading atau di lingkungan test jsdom: menampilkan textarea monospaced bernomor baris.
+ * - Menampilkan badge status sinkronisasi dan daftar diagnostik (baris & kolom).
+ */
+import { lazy, Suspense } from "react";
+import type { PatternDiagnostic } from "../pattern-domain";
+import type { SyncStatus } from "../sync";
+
+const LazyMonacoCrochetEditor = lazy(async () => {
+  const mod = await import("./MonacoCrochetEditor");
+  return { default: mod.MonacoCrochetEditor };
+});
+
+interface TextEditorPanelProps {
+  draftText: string;
+  syncStatus: SyncStatus;
+  diagnostics: PatternDiagnostic[];
+  onChange: (nextText: string) => void;
+  onFormatCanonical: () => void;
+  onBlurFlush: () => void;
+  usePlainTextarea?: boolean;
+}
+
+const SYNC_STATUS_BADGE: Record<SyncStatus, { label: string; style: string }> = {
+  synced: {
+    label: "Synced",
+    style: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  },
+  parsing: {
+    label: "Parsing...",
+    style: "border-amber-200 bg-amber-50 text-amber-900",
+  },
+  pending: {
+    label: "Changes pending",
+    style: "border-stone-300 bg-stone-100 text-stone-700",
+  },
+  invalid: {
+    label: "Invalid pattern — preview uses last valid version",
+    style: "border-red-300 bg-red-50 text-red-800",
+  },
+};
+
+function isJsdomEnvironment(): boolean {
+  return typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent);
+}
+
+export function TextEditorPanel({
+  draftText,
+  syncStatus,
+  diagnostics,
+  onChange,
+  onFormatCanonical,
+  onBlurFlush,
+  usePlainTextarea,
+}: TextEditorPanelProps) {
+  const badge = SYNC_STATUS_BADGE[syncStatus];
+  const shouldUsePlain = usePlainTextarea ?? isJsdomEnvironment();
+  const lineCount = Math.max(draftText.split(/\r?\n/).length, 1);
+
+  const plainTextarea = (
+    <div className="flex overflow-hidden rounded-lg border border-stone-300 bg-stone-50">
+      <div
+        aria-hidden="true"
+        className="select-none border-r border-stone-200 bg-stone-100 px-2.5 py-3 text-right font-mono text-xs leading-5 text-stone-400"
+      >
+        {Array.from({ length: lineCount }, (_, index) => (
+          <div key={index + 1}>{index + 1}</div>
+        ))}
+      </div>
+      <textarea
+        aria-label="Crochet pattern text editor"
+        value={draftText}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlurFlush}
+        spellCheck={false}
+        rows={12}
+        placeholder={"Round 1: MR 6 SC (6)\nRound 2: INC x6 (12)\nRound 3: (SC, INC) x6 (18)"}
+        className="min-h-[260px] w-full resize-y bg-transparent p-3 font-mono text-xs leading-5 text-stone-900 focus:outline-none"
+      />
+    </div>
+  );
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span
+          aria-live="polite"
+          className={`rounded-full border px-2.5 py-1 text-xs font-medium ${badge.style}`}
+        >
+          {badge.label}
+        </span>
+
+        <button
+          type="button"
+          disabled={syncStatus === "invalid"}
+          onClick={onFormatCanonical}
+          className="rounded-lg border border-stone-300 bg-white px-3 py-1 text-xs font-medium text-stone-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Format Canonical
+        </button>
+      </div>
+
+      {shouldUsePlain ? (
+        plainTextarea
+      ) : (
+        <div
+          onBlur={onBlurFlush}
+          className="overflow-hidden rounded-lg border border-stone-300 bg-stone-50"
+        >
+          <Suspense fallback={plainTextarea}>
+            <LazyMonacoCrochetEditor
+              value={draftText}
+              diagnostics={diagnostics}
+              onChange={onChange}
+            />
+          </Suspense>
+        </div>
+      )}
+
+      {diagnostics.length > 0 && (
+        <div
+          role="region"
+          aria-label="Pattern diagnostics"
+          className="space-y-1.5 rounded-lg border border-stone-200 bg-stone-50 p-3"
+        >
+          <p className="text-xs font-semibold text-stone-800">Diagnostics ({diagnostics.length})</p>
+          <ul className="space-y-1 text-xs">
+            {diagnostics.map((diag, index) => (
+              <li
+                key={`${diag.code}-${diag.line ?? 0}-${diag.column ?? 0}-${index}`}
+                className={`rounded px-2 py-1 ${
+                  diag.severity === "error"
+                    ? "border border-red-200 bg-red-50 text-red-900"
+                    : "border border-amber-200 bg-amber-50 text-amber-950"
+                }`}
+              >
+                <span className="font-semibold uppercase">{diag.severity}</span>
+                {diag.line !== undefined && (
+                  <span className="ml-1.5 font-mono text-[11px]">
+                    Line {diag.line}
+                    {diag.column !== undefined ? `, Col ${diag.column}` : ""}
+                  </span>
+                )}
+                <span>: {diag.message}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}

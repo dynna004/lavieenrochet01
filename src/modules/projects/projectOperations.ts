@@ -1,0 +1,83 @@
+/**
+ * Operasi murni untuk siklus hidup proyek: membuat proyek baru, memperbarui metadata,
+ * dan mengganti mode konstruksi tanpa menghilangkan data pola yang sudah dibuat.
+ */
+import { createId } from "../../shared";
+import { createPart, DEFAULT_PART_COLORS } from "../parts";
+import { createEmptyPatternDocument } from "../pattern-domain";
+import {
+  CURRENT_SCHEMA_VERSION,
+  type ConstructionMode,
+  type CreateProjectInput,
+  type Project,
+} from "./types";
+
+export function createProject(input: CreateProjectInput): Project {
+  const trimmedName = input.name.trim();
+  if (!trimmedName) {
+    throw new Error("Project name is required.");
+  }
+
+  const trimmedDescription = input.description?.trim();
+  const now = new Date().toISOString();
+
+  const initialParts = input.constructionMode === "part-based" ? [createPart("Head", 0)] : [];
+
+  return {
+    id: createId("proj"),
+    name: trimmedName,
+    description: trimmedDescription || undefined,
+    constructionMode: input.constructionMode,
+    parts: initialParts,
+    continuousPattern: createEmptyPatternDocument(),
+    appearance: {
+      defaultColor: DEFAULT_PART_COLORS[0],
+    },
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function touchProject(project: Project): Project {
+  return {
+    ...project,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function updateProjectMetadata(
+  project: Project,
+  name: string,
+  description?: string,
+): Project {
+  const trimmedName = name.trim();
+  if (!trimmedName) {
+    throw new Error("Project name is required.");
+  }
+
+  const trimmedDescription = description?.trim();
+
+  return touchProject({
+    ...project,
+    name: trimmedName,
+    description: trimmedDescription || undefined,
+  });
+}
+
+/**
+ * Mengganti mode konstruksi (part-based <-> continuous).
+ * Baik `parts` maupun `continuousPattern` tetap dipertahankan di objek Project
+ * agar user dapat bolak-balik mode tanpa kehilangan data diam-diam.
+ */
+export function switchConstructionMode(project: Project, nextMode: ConstructionMode): Project {
+  if (project.constructionMode === nextMode) {
+    return project;
+  }
+
+  return touchProject({
+    ...project,
+    constructionMode: nextMode,
+    continuousPattern: project.continuousPattern ?? createEmptyPatternDocument(),
+  });
+}

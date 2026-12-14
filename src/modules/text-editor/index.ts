@@ -1,2 +1,2 @@
-// Monaco text editor module boundary (implemented starting in Phase 3).
-export {};
+export { CROCHET_LANGUAGE_ID, CROCHET_THEME_ID, registerCrochetLanguage } from "./crochetLanguage";
+export { TextEditorPanel } from "./TextEditorPanel";

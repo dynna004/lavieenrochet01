@@ -1,0 +1,125 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { IDBFactory } from "fake-indexeddb";
+import { IndexedDbProjectRepository } from "../modules/storage";
+import { App } from "./App";
+
+async function openFreshProject(dbName: string, projectName: string) {
+  const factory = new IDBFactory();
+  const repo = new IndexedDbProjectRepository({ dbName, indexedDbFactory: factory });
+  const view = render(<App repository={repo} />);
+
+  await screen.findByText("No projects yet");
+
+  fireEvent.click(screen.getByRole("button", { name: "Create New Project" }));
+  fireEvent.change(screen.getByLabelText("Project Name"), { target: { value: projectName } });
+  fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
+
+  await screen.findByRole("heading", { name: projectName });
+  await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+
+  return { factory, dbName, repo, ...view };
+}
+
+describe("Dual-editor synchronization in Workspace (T-03, T-04, T-05)", () => {
+  it("synchronizes puzzle edits into text editor and persists them across reload (T-03)", async () => {
+    const { factory, dbName, unmount } = await openFreshProject("t03-puzzle-to-text", "Sync Bear");
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Round" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ MR" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ SC" }));
+
+    const scCountInput = screen.getByLabelText("Stitch count for SC");
+    fireEvent.change(scCountInput, { target: { value: "6" } });
+
+    // Switch to Text Editor and verify canonical normalized text
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    const textarea = screen.getByLabelText("Crochet pattern text editor") as HTMLTextAreaElement;
+    expect(textarea.value).toBe("Round 1: MR 6 SC");
+
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+
+    // Reload app from IndexedDB and verify persisted pattern restores into editors
+    unmount();
+    const reloadedRepo = new IndexedDbProjectRepository({ dbName, indexedDbFactory: factory });
+    render(<App repository={reloadedRepo} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+
+    const reloadedTextarea = screen.getByLabelText(
+      "Crochet pattern text editor",
+    ) as HTMLTextAreaElement;
+    expect(reloadedTextarea.value).toBe("Round 1: MR 6 SC");
+  });
+
+  it("synchronizes valid text edits into puzzle editor even when switching modes immediately (T-04)", async () => {
+    await openFreshProject("t04-text-to-puzzle", "Text Cat");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    const textarea = screen.getByLabelText("Crochet pattern text editor");
+
+    fireEvent.change(textarea, {
+      target: { value: "R1: mr 6sc (6)\nR2: (SC, INC) x6 (18)" },
+    });
+
+    // Switch immediately while debounce is still pending -> flushes and updates Puzzle Editor
+    fireEvent.click(screen.getByRole("tab", { name: "Puzzle Editor" }));
+
+    expect(screen.getByRole("region", { name: "Round 1" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Round 2" })).toBeInTheDocument();
+    expect(screen.getByText("Repeat")).toBeInTheDocument();
+    expect(screen.getByLabelText("Repeat times")).toHaveValue("6");
+  });
+
+  it("preserves invalid text draft without overwriting the last valid canonical model (T-05)", async () => {
+    await openFreshProject("t05-invalid-draft", "Safe Bunny");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    const textarea = screen.getByLabelText("Crochet pattern text editor") as HTMLTextAreaElement;
+
+    // First commit a valid pattern
+    fireEvent.change(textarea, { target: { value: "Round 1: MR 6 SC (6)" } });
+    fireEvent.blur(textarea);
+    expect(screen.getByText("Synced")).toBeInTheDocument();
+
+    // Now type invalid text
+    const invalidDraft = "Round 1: MR 6 SC (6)\nRound 2: (SC, UNKNOWN_STITCH";
+    fireEvent.change(textarea, { target: { value: invalidDraft } });
+    fireEvent.blur(textarea);
+
+    expect(
+      screen.getByText("Invalid pattern — preview uses last valid version"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Pattern diagnostics" })).toBeInTheDocument();
+    expect(screen.getAllByText(/Line 2/).length).toBeGreaterThanOrEqual(1);
+    expect(textarea.value).toBe(invalidDraft);
+
+    // Switch to Puzzle Editor -> still displays the last valid Round 1 (not overwritten/wiped)
+    fireEvent.click(screen.getByRole("tab", { name: "Puzzle Editor" }));
+    expect(screen.getByRole("region", { name: "Round 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Round 2" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Text Editor currently has an invalid draft/)).toBeInTheDocument();
+
+    // Switch back to Text Editor -> invalid draft is still preserved visibly
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    const restoredTextarea = screen.getByLabelText(
+      "Crochet pattern text editor",
+    ) as HTMLTextAreaElement;
+    expect(restoredTextarea.value).toBe(invalidDraft);
+  });
+
+  it("shows validation feedback instead of silently replacing invalid puzzle parameters", async () => {
+    await openFreshProject("puzzle-validation", "Param Check");
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Round" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ SC" }));
+
+    const scInput = screen.getByLabelText("Stitch count for SC") as HTMLInputElement;
+    fireEvent.change(scInput, { target: { value: "abc" } });
+
+    expect(scInput.value).toBe("abc");
+    expect(scInput).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent(/Enter an integer/);
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+  });
+});

@@ -1,2 +1,22 @@
-// Canonical pattern domain model boundary (implemented starting in Phase 3).
-export {};
+export { createEmptyPatternDocument } from "./factories";
+export {
+  addChildToContainer,
+  addRoundOrRow,
+  arePatternDocumentsSemanticallyEqual,
+  createInlineBlock,
+  moveNodeByDirection,
+  removeNodeById,
+  reorderContainerChildren,
+  reorderTopLevelNodes,
+  updateNodeById,
+  type InlineBlockPreset,
+} from "./operations";
+export type {
+  BaseNode,
+  DiagnosticSeverity,
+  PatternDiagnostic,
+  PatternDocument,
+  PatternDocumentMetadata,
+  PatternNode,
+  StitchKind,
+} from "./types";

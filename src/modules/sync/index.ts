@@ -1,2 +1,11 @@
-// Dual-editor synchronization controller boundary (implemented starting in Phase 3).
-export {};
+export {
+  applyPuzzleEdit,
+  beginTextDraftEdit,
+  commitTextDraft,
+  createInitialSyncState,
+  normalizeDraftToCanonical,
+  type PatternSyncState,
+  type SyncStatus,
+  type SyncTransitionResult,
+} from "./syncController";
+export { usePatternSync, type UsePatternSyncOptions } from "./usePatternSync";

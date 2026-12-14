@@ -1,8 +1,102 @@
+import { useState, type FormEvent } from "react";
+import type { CorruptedRecordNotice } from "../storage";
+import type { ConstructionMode, CreateProjectInput, Project } from "./types";
+
 interface DashboardViewProps {
-  onOpenWorkspace: () => void;
+  projects: Project[];
+  isLoading: boolean;
+  storageError: { message: string; recoveryHint: string } | null;
+  corruptedIssues: CorruptedRecordNotice[];
+  onCreateProject: (input: CreateProjectInput) => Promise<void>;
+  onOpenProject: (projectId: string) => void;
+  onRenameProject: (projectId: string, name: string, description?: string) => Promise<void>;
+  onDeleteProject: (projectId: string) => Promise<void>;
+  onRetryLoad: () => Promise<void>;
 }
 
-export function DashboardView({ onOpenWorkspace }: DashboardViewProps) {
+function formatUpdatedAt(isoDate: string): string {
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) {
+    return "Unknown date";
+  }
+
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
+export function DashboardView({
+  projects,
+  isLoading,
+  storageError,
+  corruptedIssues,
+  onCreateProject,
+  onOpenProject,
+  onRenameProject,
+  onDeleteProject,
+  onRetryLoad,
+}: DashboardViewProps) {
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [projectName, setProjectName] = useState("");
+  const [projectDescription, setProjectDescription] = useState("");
+  const [constructionMode, setConstructionMode] = useState<ConstructionMode>("part-based");
+  const [createError, setCreateError] = useState<string | null>(null);
+
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameName, setRenameName] = useState("");
+  const [renameDescription, setRenameDescription] = useState("");
+  const [renameError, setRenameError] = useState<string | null>(null);
+
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const handleCreateSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    const trimmedName = projectName.trim();
+    if (!trimmedName) {
+      setCreateError("Project name is required.");
+      return;
+    }
+
+    setCreateError(null);
+    await onCreateProject({
+      name: trimmedName,
+      description: projectDescription.trim() || undefined,
+      constructionMode,
+    });
+
+    setProjectName("");
+    setProjectDescription("");
+    setConstructionMode("part-based");
+    setIsCreateOpen(false);
+  };
+
+  const startRename = (project: Project) => {
+    setRenamingId(project.id);
+    setRenameName(project.name);
+    setRenameDescription(project.description ?? "");
+    setRenameError(null);
+    setConfirmDeleteId(null);
+  };
+
+  const handleRenameSubmit = async (event: FormEvent, projectId: string) => {
+    event.preventDefault();
+    const trimmedName = renameName.trim();
+    if (!trimmedName) {
+      setRenameError("Project name is required.");
+      return;
+    }
+
+    setRenameError(null);
+    await onRenameProject(projectId, trimmedName, renameDescription.trim() || undefined);
+    setRenamingId(null);
+  };
+
+  const handleConfirmDelete = async (projectId: string) => {
+    await onDeleteProject(projectId);
+    setConfirmDeleteId(null);
+  };
+
   return (
     <div className="min-h-screen bg-[#faf8f5] text-stone-900">
       <header className="border-b border-stone-200 bg-white/90 backdrop-blur">
@@ -27,47 +121,380 @@ export function DashboardView({ onOpenWorkspace }: DashboardViewProps) {
           <nav aria-label="Primary navigation" className="flex items-center gap-3">
             <button
               type="button"
-              onClick={onOpenWorkspace}
+              onClick={() => {
+                setIsCreateOpen((prev) => !prev);
+                setCreateError(null);
+              }}
               className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-medium text-white shadow-xs transition hover:bg-amber-800"
             >
-              Create New Project
+              {isCreateOpen ? "Close Form" : "Create New Project"}
             </button>
           </nav>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-6 py-12">
-        <section aria-labelledby="projects-heading" className="space-y-6">
+      <main className="mx-auto max-w-6xl space-y-6 px-6 py-10">
+        {storageError && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"
+          >
+            <div>
+              <p className="font-semibold">Local storage error: {storageError.message}</p>
+              <p className="mt-1 text-xs text-red-800">{storageError.recoveryHint}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void onRetryLoad()}
+              className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-800 transition hover:bg-red-100"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        {corruptedIssues.length > 0 && (
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
+          >
+            <p className="font-semibold">
+              {corruptedIssues.length} stored{" "}
+              {corruptedIssues.length === 1 ? "record could" : "records could"} not be loaded safely
+            </p>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-amber-900">
+              {corruptedIssues.map((issue, idx) => (
+                <li key={issue.recordId ?? idx}>
+                  <span className="font-medium">{issue.message}</span> {issue.recoveryHint}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {isCreateOpen && (
+          <section
+            aria-labelledby="create-project-heading"
+            className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs"
+          >
+            <h2 id="create-project-heading" className="text-lg font-semibold text-stone-900">
+              Create New Project
+            </h2>
+            <p className="mt-1 text-xs text-stone-600">
+              Choose whether to organize your amigurumi as separate parts or one continuous pattern.
+            </p>
+
+            <form onSubmit={(event) => void handleCreateSubmit(event)} className="mt-5 space-y-4">
+              <div>
+                <label htmlFor="project-name" className="block text-sm font-medium text-stone-800">
+                  Project Name
+                </label>
+                <input
+                  id="project-name"
+                  type="text"
+                  value={projectName}
+                  onChange={(event) => {
+                    setProjectName(event.target.value);
+                    if (createError) setCreateError(null);
+                  }}
+                  placeholder="e.g. Little Bear Amigurumi"
+                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
+                />
+                {createError && (
+                  <p role="alert" className="mt-1 text-xs text-red-700">
+                    {createError}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="project-description"
+                  className="block text-sm font-medium text-stone-800"
+                >
+                  Description <span className="font-normal text-stone-500">(optional)</span>
+                </label>
+                <textarea
+                  id="project-description"
+                  rows={2}
+                  value={projectDescription}
+                  onChange={(event) => setProjectDescription(event.target.value)}
+                  placeholder="Notes about yarn weight, hook size, or design goals"
+                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
+                />
+              </div>
+
+              <fieldset>
+                <legend className="text-sm font-medium text-stone-800">Construction Mode</legend>
+                <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label
+                    className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition ${
+                      constructionMode === "part-based"
+                        ? "border-amber-600 bg-amber-50/70"
+                        : "border-stone-200 bg-white hover:border-stone-300"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="constructionMode"
+                      value="part-based"
+                      checked={constructionMode === "part-based"}
+                      onChange={() => setConstructionMode("part-based")}
+                      className="mt-0.5"
+                    />
+                    <div>
+                      <span className="block text-sm font-medium text-stone-900">
+                        Part-Based Construction
+                      </span>
+                      <span className="block text-xs text-stone-600">
+                        Build separate parts such as Head, Body, Arms, and Ears.
+                      </span>
+                    </div>
+                  </label>
+
+                  <label
+                    className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition ${
+                      constructionMode === "continuous"
+                        ? "border-amber-600 bg-amber-50/70"
+                        : "border-stone-200 bg-white hover:border-stone-300"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="constructionMode"
+                      value="continuous"
+                      checked={constructionMode === "continuous"}
+                      onChange={() => setConstructionMode("continuous")}
+                      className="mt-0.5"
+                    />
+                    <div>
+                      <span className="block text-sm font-medium text-stone-900">
+                        Continuous Pattern
+                      </span>
+                      <span className="block text-xs text-stone-600">
+                        Author one continuous crochet sequence from start to finish.
+                      </span>
+                    </div>
+                  </label>
+                </div>
+              </fieldset>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCreateOpen(false);
+                    setCreateError(null);
+                  }}
+                  className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition hover:bg-stone-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-medium text-white shadow-xs transition hover:bg-amber-800"
+                >
+                  Create Project
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
+
+        <section aria-labelledby="projects-heading" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <h2 id="projects-heading" className="text-2xl font-semibold text-stone-900">
                 Your Projects
               </h2>
               <p className="mt-1 text-sm text-stone-600">
-                All projects are stored locally in your browser.
+                Projects are persisted locally in IndexedDB on this browser.
               </p>
             </div>
-            <span className="inline-flex items-center rounded-full border border-stone-200 bg-stone-100 px-3 py-1 text-xs font-medium text-stone-700">
-              Phase 1 Shell
+            <span className="text-xs font-medium text-stone-500">
+              {projects.length} {projects.length === 1 ? "project" : "projects"}
             </span>
           </div>
 
-          <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-10 text-center shadow-2xs">
-            <h3 className="text-lg font-semibold text-stone-900">No projects yet</h3>
-            <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-stone-600">
-              Start by opening the workspace shell. Project creation, part management, and IndexedDB
-              local persistence will be connected in Phase 2.
-            </p>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={onOpenWorkspace}
-                className="rounded-lg bg-amber-700 px-5 py-2.5 text-sm font-medium text-white shadow-xs transition hover:bg-amber-800"
-              >
-                Open Workspace Shell
-              </button>
+          {isLoading ? (
+            <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center text-sm text-stone-600">
+              Loading saved projects...
             </div>
-          </div>
+          ) : projects.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-10 text-center shadow-2xs">
+              <h3 className="text-lg font-semibold text-stone-900">No projects yet</h3>
+              <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-stone-600">
+                Create your first amigurumi project to organize parts, author crochet patterns, and
+                inspect 3D approximations locally in your browser.
+              </p>
+              <div className="mt-6">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateOpen(true)}
+                  className="rounded-lg bg-amber-700 px-5 py-2.5 text-sm font-medium text-white shadow-xs transition hover:bg-amber-800"
+                >
+                  Start Your First Project
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {projects.map((project) => {
+                const isRenaming = renamingId === project.id;
+                const isConfirmingDelete = confirmDeleteId === project.id;
+
+                return (
+                  <article
+                    key={project.id}
+                    className="flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-5 shadow-2xs transition hover:border-stone-300"
+                  >
+                    {isRenaming ? (
+                      <form
+                        onSubmit={(event) => void handleRenameSubmit(event, project.id)}
+                        className="space-y-3"
+                      >
+                        <div>
+                          <label
+                            htmlFor={`rename-project-${project.id}`}
+                            className="block text-xs font-medium text-stone-700"
+                          >
+                            Project Name
+                          </label>
+                          <input
+                            id={`rename-project-${project.id}`}
+                            type="text"
+                            value={renameName}
+                            onChange={(event) => {
+                              setRenameName(event.target.value);
+                              if (renameError) setRenameError(null);
+                            }}
+                            className="mt-1 w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm text-stone-900"
+                          />
+                          {renameError && (
+                            <p role="alert" className="mt-1 text-xs text-red-700">
+                              {renameError}
+                            </p>
+                          )}
+                        </div>
+                        <div>
+                          <label
+                            htmlFor={`rename-desc-${project.id}`}
+                            className="block text-xs font-medium text-stone-700"
+                          >
+                            Description
+                          </label>
+                          <textarea
+                            id={`rename-desc-${project.id}`}
+                            rows={2}
+                            value={renameDescription}
+                            onChange={(event) => setRenameDescription(event.target.value)}
+                            className="mt-1 w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs text-stone-900"
+                          />
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            type="submit"
+                            className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-800"
+                          >
+                            Save Name
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRenamingId(null)}
+                            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <>
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="text-base font-semibold text-stone-900">
+                              {project.name}
+                            </h3>
+                            <span className="shrink-0 rounded-full border border-stone-200 bg-stone-100 px-2.5 py-0.5 text-[11px] font-medium text-stone-700">
+                              {project.constructionMode === "part-based"
+                                ? `Part-Based (${project.parts.length})`
+                                : "Continuous"}
+                            </span>
+                          </div>
+                          {project.description && (
+                            <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-stone-600">
+                              {project.description}
+                            </p>
+                          )}
+                          <p className="mt-3 text-[11px] text-stone-500">
+                            Updated {formatUpdatedAt(project.updatedAt)}
+                          </p>
+                        </div>
+
+                        <div className="mt-5 border-t border-stone-100 pt-3">
+                          {isConfirmingDelete ? (
+                            <div
+                              role="alertdialog"
+                              aria-label={`Confirm deletion of ${project.name}`}
+                              className="space-y-2 rounded-lg border border-red-200 bg-red-50 p-3"
+                            >
+                              <p className="text-xs font-medium text-red-900">
+                                Delete &ldquo;{project.name}&rdquo;? This cannot be undone.
+                              </p>
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleConfirmDelete(project.id)}
+                                  className="rounded-md bg-red-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-800"
+                                >
+                                  Confirm Delete
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => onOpenProject(project.id)}
+                                className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-amber-800"
+                              >
+                                Open
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Rename ${project.name}`}
+                                onClick={() => startRename(project)}
+                                className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 transition hover:bg-stone-100"
+                              >
+                                Rename
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Delete ${project.name}`}
+                                onClick={() => {
+                                  setConfirmDeleteId(project.id);
+                                  setRenamingId(null);
+                                }}
+                                className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-700 transition hover:bg-red-50"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </section>
       </main>
     </div>

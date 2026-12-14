@@ -1,0 +1,230 @@
+/**
+ * Validasi dan migrasi skema data proyek yang dibaca dari IndexedDB.
+ * Berfungsi sebagai "penjaga gerbang" agar data lama (schemaVersion 0) otomatis diperbarui,
+ * sementara data rusak atau versi masa depan ditolak secara aman dengan panduan pemulihan.
+ */
+import { DEFAULT_PART_COLORS, type AmigurumiPart, type Vector3Tuple } from "../parts";
+import { createEmptyPatternDocument, type PatternDocument } from "../pattern-domain";
+import { CURRENT_SCHEMA_VERSION, type ConstructionMode, type Project } from "../projects";
+import { StorageError } from "./types";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isVector3Tuple(value: unknown): value is Vector3Tuple {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    value.every((item) => typeof item === "number" && Number.isFinite(item))
+  );
+}
+
+function isConstructionMode(value: unknown): value is ConstructionMode {
+  return value === "part-based" || value === "continuous";
+}
+
+function validatePatternDocument(value: unknown): PatternDocument {
+  if (!isRecord(value)) {
+    throw new StorageError(
+      "MALFORMED_DATA",
+      "Stored pattern document is not an object.",
+      "Create a new project or remove the corrupted record from browser storage.",
+    );
+  }
+
+  if (typeof value.id !== "string" || value.id.trim().length === 0) {
+    throw new StorageError(
+      "MALFORMED_DATA",
+      "Stored pattern document is missing a valid id.",
+      "Create a new project or remove the corrupted record from browser storage.",
+    );
+  }
+
+  if (!Array.isArray(value.instructions)) {
+    throw new StorageError(
+      "MALFORMED_DATA",
+      "Stored pattern document instructions must be an array.",
+      "Create a new project or remove the corrupted record from browser storage.",
+    );
+  }
+
+  return {
+    id: value.id,
+    instructions: value.instructions,
+    metadata: isRecord(value.metadata)
+      ? {
+          notes: typeof value.metadata.notes === "string" ? value.metadata.notes : undefined,
+          source: typeof value.metadata.source === "string" ? value.metadata.source : undefined,
+        }
+      : undefined,
+  };
+}
+
+function validatePart(value: unknown, fallbackOrder: number): AmigurumiPart {
+  if (!isRecord(value)) {
+    throw new StorageError(
+      "MALFORMED_DATA",
+      "Stored project contains an invalid part entry.",
+      "Create a new project or remove the corrupted record from browser storage.",
+    );
+  }
+
+  if (typeof value.id !== "string" || value.id.trim().length === 0) {
+    throw new StorageError(
+      "MALFORMED_DATA",
+      "Stored part is missing a valid id.",
+      "Create a new project or remove the corrupted record from browser storage.",
+    );
+  }
+
+  if (typeof value.name !== "string" || value.name.trim().length === 0) {
+    throw new StorageError(
+      "MALFORMED_DATA",
+      "Stored part is missing a valid name.",
+      "Create a new project or remove the corrupted record from browser storage.",
+    );
+  }
+
+  const pattern = validatePatternDocument(value.pattern);
+
+  const transformRecord = isRecord(value.transform) ? value.transform : null;
+  const position: Vector3Tuple =
+    transformRecord && isVector3Tuple(transformRecord.position)
+      ? transformRecord.position
+      : [0, fallbackOrder * 1.2, 0];
+  const rotation: Vector3Tuple =
+    transformRecord && isVector3Tuple(transformRecord.rotation)
+      ? transformRecord.rotation
+      : [0, 0, 0];
+  const scale: Vector3Tuple =
+    transformRecord && isVector3Tuple(transformRecord.scale) ? transformRecord.scale : [1, 1, 1];
+
+  const appearanceRecord = isRecord(value.appearance) ? value.appearance : null;
+  const color =
+    appearanceRecord && typeof appearanceRecord.color === "string" && appearanceRecord.color.trim()
+      ? appearanceRecord.color
+      : DEFAULT_PART_COLORS[fallbackOrder % DEFAULT_PART_COLORS.length];
+
+  const order =
+    typeof value.order === "number" && Number.isInteger(value.order) && value.order >= 0
+      ? value.order
+      : fallbackOrder;
+
+  const visible = typeof value.visible === "boolean" ? value.visible : true;
+
+  return {
+    id: value.id,
+    name: value.name.trim(),
+    pattern,
+    transform: { position, rotation, scale },
+    appearance: { color },
+    order,
+    visible,
+  };
+}
+
+/**
+ * Memvalidasi dan memigrasi 1 record mentah (`unknown`) dari IndexedDB menjadi objek `Project` yang aman.
+ * Melempar `StorageError` ("UNSUPPORTED_SCHEMA" atau "MALFORMED_DATA") jika tidak dapat dipulihkan.
+ */
+export function migrateProjectRecord(raw: unknown): Project {
+  if (!isRecord(raw)) {
+    throw new StorageError(
+      "MALFORMED_DATA",
+      "Stored project record is corrupted and cannot be read.",
+      "Other projects remain safe. You may continue working or delete the corrupted entry.",
+    );
+  }
+
+  const rawVersion = raw.schemaVersion;
+  if (rawVersion !== undefined) {
+    if (typeof rawVersion !== "number" || !Number.isInteger(rawVersion) || rawVersion < 0) {
+      throw new StorageError(
+        "MALFORMED_DATA",
+        "Stored project has an invalid schemaVersion value.",
+        "This record cannot be migrated automatically. Keep a backup before clearing browser storage.",
+      );
+    }
+
+    if (rawVersion > CURRENT_SCHEMA_VERSION) {
+      throw new StorageError(
+        "UNSUPPORTED_SCHEMA",
+        `Project uses schema version ${rawVersion}, which is newer than supported version ${CURRENT_SCHEMA_VERSION}.`,
+        "Update Amigurumi 3D Studio to a newer version before opening this project.",
+      );
+    }
+  }
+
+  if (typeof raw.id !== "string" || raw.id.trim().length === 0) {
+    throw new StorageError(
+      "MALFORMED_DATA",
+      "Stored project is missing a valid id.",
+      "Create a new project or remove the corrupted entry from local storage.",
+    );
+  }
+
+  if (typeof raw.name !== "string" || raw.name.trim().length === 0) {
+    throw new StorageError(
+      "MALFORMED_DATA",
+      "Stored project is missing a valid name.",
+      "Create a new project or remove the corrupted entry from local storage.",
+    );
+  }
+
+  if (!isConstructionMode(raw.constructionMode)) {
+    throw new StorageError(
+      "MALFORMED_DATA",
+      "Stored project has an unsupported construction mode.",
+      "Create a new project or remove the corrupted entry from local storage.",
+    );
+  }
+
+  if (!Array.isArray(raw.parts)) {
+    throw new StorageError(
+      "MALFORMED_DATA",
+      "Stored project parts field is not an array.",
+      "Create a new project or remove the corrupted entry from local storage.",
+    );
+  }
+
+  const migratedParts = raw.parts
+    .map((part, index) => validatePart(part, index))
+    .sort((a, b) => a.order - b.order)
+    .map((part, index) => ({ ...part, order: index }));
+
+  const continuousPattern =
+    raw.continuousPattern !== undefined
+      ? validatePatternDocument(raw.continuousPattern)
+      : createEmptyPatternDocument();
+
+  const appearanceRecord = isRecord(raw.appearance) ? raw.appearance : null;
+  const defaultColor =
+    appearanceRecord &&
+    typeof appearanceRecord.defaultColor === "string" &&
+    appearanceRecord.defaultColor.trim().length > 0
+      ? appearanceRecord.defaultColor
+      : DEFAULT_PART_COLORS[0];
+
+  const fallbackIso = new Date().toISOString();
+  const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : fallbackIso;
+  const updatedAt = typeof raw.updatedAt === "string" ? raw.updatedAt : createdAt;
+
+  return {
+    id: raw.id,
+    name: raw.name.trim(),
+    description:
+      typeof raw.description === "string" && raw.description.trim().length > 0
+        ? raw.description.trim()
+        : undefined,
+    constructionMode: raw.constructionMode,
+    parts: migratedParts,
+    continuousPattern,
+    appearance: {
+      defaultColor,
+    },
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    createdAt,
+    updatedAt,
+  };
+}

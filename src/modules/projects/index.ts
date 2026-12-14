@@ -1,2 +1,15 @@
 export { DashboardView } from "./DashboardView";
-export { WorkspaceView } from "./WorkspaceView";
+export {
+  createProject,
+  switchConstructionMode,
+  touchProject,
+  updateProjectMetadata,
+} from "./projectOperations";
+export {
+  CURRENT_SCHEMA_VERSION,
+  type ConstructionMode,
+  type CreateProjectInput,
+  type Project,
+  type ProjectAppearance,
+} from "./types";
+export { WorkspaceView, type SaveStatus } from "./WorkspaceView";

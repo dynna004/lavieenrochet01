@@ -1,2 +1,1 @@
-// Shared utilities and application-wide types.
-export {};
+export { createId } from "./id";

@@ -1,0 +1,102 @@
+import { arePatternDocumentsSemanticallyEqual } from "../pattern-domain";
+import { serializePattern } from "../pattern-serializer";
+import { MAX_REPEAT_TIMES, parsePatternText } from "./parsePattern";
+
+describe("pattern-parser and pattern-serializer", () => {
+  const canonicalSample = [
+    "Round 1: MR 6 SC (6)",
+    "Round 2: INC x6 (12)",
+    "Round 3: (SC, INC) x6 (18)",
+    "Round 4: (2 SC, INC) x6 (24)",
+    "Round 5: 24 SC (24)",
+  ].join("\n");
+
+  it("parses and round-trips the canonical MVP sample pattern identically (T-06)", () => {
+    const parsed = parsePatternText(canonicalSample, "doc_sample");
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.document.instructions).toHaveLength(5);
+
+    const serialized = serializePattern(parsed.document);
+    expect(serialized).toBe(canonicalSample);
+
+    const reparsed = parsePatternText(serialized, "doc_sample");
+    expect(reparsed.ok).toBe(true);
+    if (!reparsed.ok) return;
+
+    expect(arePatternDocumentsSemanticallyEqual(parsed.document, reparsed.document)).toBe(true);
+  });
+
+  it("accepts and normalizes common input variants like R1:, 6sc, slst, and Row 1:", () => {
+    const variantInput = [
+      "# Head starter",
+      "R1: mr 6sc (6)",
+      "Rnd 2: inc x6 (12)",
+      "Row 1: 3 ch, 2 hdc, dc, slst, dec (8)",
+    ].join("\n");
+
+    const parsed = parsePatternText(variantInput);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const normalized = serializePattern(parsed.document);
+    expect(normalized).toBe(
+      [
+        "# Head starter",
+        "Round 1: MR 6 SC (6)",
+        "Round 2: INC x6 (12)",
+        "Row 1: 3 CH, 2 HDC, DC, SL ST, DEC (8)",
+      ].join("\n"),
+    );
+
+    const reparsed = parsePatternText(normalized);
+    expect(reparsed.ok).toBe(true);
+    if (!reparsed.ok) return;
+    expect(arePatternDocumentsSemanticallyEqual(parsed.document, reparsed.document)).toBe(true);
+  });
+
+  it("handles empty or whitespace-only text as a valid empty pattern", () => {
+    const parsed = parsePatternText("   \n\n  ");
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.document.instructions).toEqual([]);
+    expect(serializePattern(parsed.document)).toBe("");
+  });
+
+  it("reports line and column diagnostics for unsupported tokens and syntax errors", () => {
+    const invalidInput = [
+      "Round 1: MR 6 SC (6)",
+      "Round 2: (SC, FOOBAR) x6 (18)",
+      "Round 3: (2 SC, INC",
+      "Bad line without header",
+    ].join("\n");
+
+    const parsed = parsePatternText(invalidInput);
+    expect(parsed.ok).toBe(false);
+    if (parsed.ok) return;
+
+    expect(parsed.diagnostics.length).toBeGreaterThanOrEqual(3);
+    expect(parsed.diagnostics.some((d) => d.line === 2 && d.code === "UNSUPPORTED_TOKEN")).toBe(
+      true,
+    );
+    expect(parsed.diagnostics.some((d) => d.line === 3 && d.code === "UNCLOSED_GROUP")).toBe(true);
+    expect(parsed.diagnostics.some((d) => d.line === 4 && d.code === "INVALID_LINE_HEADER")).toBe(
+      true,
+    );
+  });
+
+  it("enforces safe limits for large repeat counts and deeply nested repeat groups", () => {
+    const hugeRepeat = parsePatternText(`Round 1: INC x${MAX_REPEAT_TIMES + 1}`);
+    expect(hugeRepeat.ok).toBe(false);
+    if (!hugeRepeat.ok) {
+      expect(hugeRepeat.diagnostics[0].code).toBe("INVALID_REPEAT_COUNT");
+    }
+
+    const deepNesting = parsePatternText("Round 1: ((((((SC) x2) x2) x2) x2) x2) x2");
+    expect(deepNesting.ok).toBe(false);
+    if (!deepNesting.ok) {
+      expect(deepNesting.diagnostics.some((d) => d.code === "MAX_NESTING_EXCEEDED")).toBe(true);
+    }
+  });
+});

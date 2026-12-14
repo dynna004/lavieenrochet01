@@ -1,2 +1,7 @@
-// Pattern text parser boundary (implemented starting in Phase 3–4).
-export {};
+export {
+  MAX_REPEAT_NESTING,
+  MAX_REPEAT_TIMES,
+  MAX_STITCH_COUNT,
+  parsePatternText,
+  type ParseResult,
+} from "./parsePattern";

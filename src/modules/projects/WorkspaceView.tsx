@@ -1,13 +1,119 @@
-import { useState } from "react";
+import { useMemo, useState, type FormEvent } from "react";
+import { PartListPanel } from "../parts";
+import { createEmptyPatternDocument, type PatternDocument } from "../pattern-domain";
+import { PuzzleEditor } from "../puzzle-editor";
+import { usePatternSync } from "../sync";
+import { TextEditorPanel } from "../text-editor";
+import type { ConstructionMode, Project } from "./types";
 
 type EditorMode = "puzzle" | "text";
 
+export type SaveStatus = "saved" | "saving" | "unsaved" | "error";
+
 interface WorkspaceViewProps {
+  project: Project;
+  activePartId: string | null;
+  saveStatus: SaveStatus;
+  saveError: { message: string; recoveryHint: string } | null;
   onBackToDashboard: () => void;
+  onSaveNow: () => Promise<void>;
+  onRenameProject: (name: string) => void;
+  onChangeConstructionMode: (mode: ConstructionMode) => void;
+  onSelectPart: (partId: string) => void;
+  onAddPart: (name: string) => void;
+  onRenamePart: (partId: string, nextName: string) => void;
+  onReorderPart: (partId: string, direction: "up" | "down") => void;
+  onRemovePart: (partId: string) => void;
+  onUpdateActivePattern: (nextPattern: PatternDocument) => void;
 }
 
-export function WorkspaceView({ onBackToDashboard }: WorkspaceViewProps) {
+const SAVE_STATUS_LABEL: Record<SaveStatus, string> = {
+  saved: "Saved",
+  saving: "Saving...",
+  unsaved: "Unsaved changes",
+  error: "Save failed — kept in memory",
+};
+
+const SAVE_STATUS_STYLE: Record<SaveStatus, string> = {
+  saved: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  saving: "border-amber-200 bg-amber-50 text-amber-900",
+  unsaved: "border-stone-300 bg-stone-100 text-stone-700",
+  error: "border-red-300 bg-red-50 text-red-800",
+};
+
+export function WorkspaceView({
+  project,
+  activePartId,
+  saveStatus,
+  saveError,
+  onBackToDashboard,
+  onSaveNow,
+  onRenameProject,
+  onChangeConstructionMode,
+  onSelectPart,
+  onAddPart,
+  onRenamePart,
+  onReorderPart,
+  onRemovePart,
+  onUpdateActivePattern,
+}: WorkspaceViewProps) {
   const [editorMode, setEditorMode] = useState<EditorMode>("puzzle");
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(project.name);
+
+  const activePart =
+    project.constructionMode === "part-based"
+      ? (project.parts.find((part) => part.id === activePartId) ?? null)
+      : null;
+
+  const fallbackEmptyPattern = useMemo(() => createEmptyPatternDocument("empty_target"), []);
+
+  const hasActiveTarget = project.constructionMode === "continuous" || activePart !== null;
+
+  const activePattern: PatternDocument =
+    project.constructionMode === "continuous"
+      ? (project.continuousPattern ?? fallbackEmptyPattern)
+      : (activePart?.pattern ?? fallbackEmptyPattern);
+
+  const targetKey =
+    project.constructionMode === "continuous"
+      ? `${project.id}:continuous`
+      : `${project.id}:part:${activePart?.id ?? "none"}`;
+
+  const { syncState, handlePuzzleChange, handleTextChange, flushTextDraft, handleNormalizeText } =
+    usePatternSync({
+      targetKey,
+      canonicalDocument: activePattern,
+      onCommitDocument: onUpdateActivePattern,
+    });
+
+  const activeTargetLabel =
+    project.constructionMode === "continuous"
+      ? "Continuous Pattern"
+      : activePart
+        ? activePart.name
+        : "No part selected";
+
+  const errorCount = syncState.diagnostics.filter((item) => item.severity === "error").length;
+  const warningCount = syncState.diagnostics.filter((item) => item.severity === "warning").length;
+
+  const handleSwitchEditorMode = (nextMode: EditorMode) => {
+    if (editorMode === "text" && nextMode === "puzzle") {
+      flushTextDraft();
+    }
+    setEditorMode(nextMode);
+  };
+
+  const handleTitleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = titleDraft.trim();
+    if (!trimmed) {
+      return;
+    }
+
+    onRenameProject(trimmed);
+    setIsEditingTitle(false);
+  };
 
   return (
     <div className="flex min-h-screen flex-col bg-[#faf8f5] text-stone-900">
@@ -15,45 +121,134 @@ export function WorkspaceView({ onBackToDashboard }: WorkspaceViewProps) {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={onBackToDashboard}
+            onClick={() => {
+              flushTextDraft();
+              onBackToDashboard();
+            }}
             className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 transition hover:bg-stone-100"
           >
             Dashboard
           </button>
-          <div>
-            <h1 className="text-base font-semibold text-stone-900">Untitled Amigurumi Project</h1>
-            <p className="text-xs text-stone-500">Part-Based Construction · Shell Preview</p>
-          </div>
+
+          {isEditingTitle ? (
+            <form onSubmit={handleTitleSubmit} className="flex items-center gap-2">
+              <label htmlFor="workspace-project-name" className="sr-only">
+                Project Name
+              </label>
+              <input
+                id="workspace-project-name"
+                type="text"
+                value={titleDraft}
+                onChange={(event) => setTitleDraft(event.target.value)}
+                className="rounded-md border border-stone-300 px-2.5 py-1 text-sm font-semibold text-stone-900"
+              />
+              <button
+                type="submit"
+                className="rounded-md bg-amber-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-amber-800"
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTitleDraft(project.name);
+                  setIsEditingTitle(false);
+                }}
+                className="rounded-md border border-stone-300 px-2.5 py-1 text-xs text-stone-700 hover:bg-stone-100"
+              >
+                Cancel
+              </button>
+            </form>
+          ) : (
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-base font-semibold text-stone-900">{project.name}</h1>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTitleDraft(project.name);
+                    setIsEditingTitle(true);
+                  }}
+                  className="rounded border border-stone-200 px-2 py-0.5 text-[11px] font-medium text-stone-600 transition hover:bg-stone-100"
+                >
+                  Rename
+                </button>
+              </div>
+              <p className="text-xs text-stone-500">
+                {project.constructionMode === "part-based"
+                  ? "Part-Based Construction"
+                  : "Continuous Pattern"}
+                {" · "}Active target:{" "}
+                <strong className="text-stone-700">{activeTargetLabel}</strong>
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2 text-xs">
-          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
-            Synced
+          <span
+            aria-live="polite"
+            className={`rounded-full border px-2.5 py-1 font-medium ${SAVE_STATUS_STYLE[saveStatus]}`}
+          >
+            {SAVE_STATUS_LABEL[saveStatus]}
           </span>
-          <span className="rounded-full border border-stone-200 bg-stone-100 px-2.5 py-1 font-medium text-stone-700">
-            Not saved yet
-          </span>
+          <button
+            type="button"
+            onClick={() => {
+              flushTextDraft();
+              void onSaveNow();
+            }}
+            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-800 transition hover:bg-stone-100"
+          >
+            Save
+          </button>
         </div>
       </header>
+
+      {saveError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-900"
+        >
+          <div>
+            <span className="font-semibold">Unable to save locally: {saveError.message}</span>{" "}
+            <span>{saveError.recoveryHint}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void onSaveNow()}
+            className="rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-800 hover:bg-red-100"
+          >
+            Retry Save
+          </button>
+        </div>
+      )}
 
       <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 lg:hidden">
         Desktop workspace recommended for side-by-side pattern editing and 3D inspection.
       </div>
 
-      <div className="grid flex-1 grid-cols-1 gap-4 p-4 lg:grid-cols-[240px_minmax(0,1fr)_320px]">
-        <aside
-          aria-label="Parts panel"
-          className="flex flex-col rounded-xl border border-stone-200 bg-white p-4 shadow-2xs"
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-stone-900">Parts</h2>
-            <span className="text-xs text-stone-500">0 parts</span>
-          </div>
-          <p className="mt-3 text-xs leading-relaxed text-stone-600">
-            Part list, active part selection, and continuous mode switching will be implemented in
-            Phase 2.
-          </p>
-        </aside>
+      <div className="grid flex-1 grid-cols-1 gap-4 p-4 lg:grid-cols-[260px_minmax(0,1fr)_320px]">
+        <PartListPanel
+          constructionMode={project.constructionMode}
+          parts={project.parts}
+          activePartId={activePartId}
+          onChangeConstructionMode={(mode) => {
+            flushTextDraft();
+            onChangeConstructionMode(mode);
+          }}
+          onSelectPart={(partId) => {
+            flushTextDraft();
+            onSelectPart(partId);
+          }}
+          onAddPart={(name) => {
+            flushTextDraft();
+            onAddPart(name);
+          }}
+          onRenamePart={onRenamePart}
+          onReorderPart={onReorderPart}
+          onRemovePart={onRemovePart}
+        />
 
         <main
           aria-label="Pattern editor"
@@ -67,7 +262,7 @@ export function WorkspaceView({ onBackToDashboard }: WorkspaceViewProps) {
                 id="tab-puzzle"
                 aria-selected={editorMode === "puzzle"}
                 aria-controls="panel-puzzle"
-                onClick={() => setEditorMode("puzzle")}
+                onClick={() => handleSwitchEditorMode("puzzle")}
                 className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
                   editorMode === "puzzle"
                     ? "bg-amber-700 text-white"
@@ -82,7 +277,7 @@ export function WorkspaceView({ onBackToDashboard }: WorkspaceViewProps) {
                 id="tab-text"
                 aria-selected={editorMode === "text"}
                 aria-controls="panel-text"
-                onClick={() => setEditorMode("text")}
+                onClick={() => handleSwitchEditorMode("text")}
                 className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
                   editorMode === "text"
                     ? "bg-amber-700 text-white"
@@ -92,28 +287,44 @@ export function WorkspaceView({ onBackToDashboard }: WorkspaceViewProps) {
                 Text Editor
               </button>
             </div>
-            <span className="text-xs text-stone-500">Single Canonical Pattern Model</span>
+            <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-xs font-medium text-stone-700">
+              Target: {activeTargetLabel}
+            </span>
           </div>
 
-          <div className="flex-1 p-6">
-            {editorMode === "puzzle" ? (
-              <section id="panel-puzzle" role="tabpanel" aria-labelledby="tab-puzzle">
-                <h2 className="text-base font-semibold text-stone-900">Puzzle Editor Shell</h2>
-                <p className="mt-2 max-w-prose text-sm text-stone-600">
-                  Visual crochet blocks (MR, CH, SC, HDC, DC, SL ST, INC, DEC, Repeat, Round) will
-                  appear here in Phase 3.
+          <div className="flex-1 p-5">
+            {!hasActiveTarget ? (
+              <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50 p-6 text-center">
+                <h2 className="text-base font-semibold text-stone-900">No Active Part Selected</h2>
+                <p className="mt-1 text-sm text-stone-600">
+                  Add or select a part in the left panel, or switch to Continuous mode to author a
+                  pattern.
                 </p>
+              </div>
+            ) : editorMode === "puzzle" ? (
+              <section id="panel-puzzle" role="tabpanel" aria-labelledby="tab-puzzle">
+                <h2 className="mb-3 text-base font-semibold text-stone-900">
+                  Puzzle Editor · {activeTargetLabel}
+                </h2>
+                <PuzzleEditor
+                  document={syncState.canonicalDocument}
+                  syncStatus={syncState.syncStatus}
+                  onChange={handlePuzzleChange}
+                />
               </section>
             ) : (
               <section id="panel-text" role="tabpanel" aria-labelledby="tab-text">
-                <h2 className="text-base font-semibold text-stone-900">Text Editor Shell</h2>
-                <p className="mt-2 max-w-prose text-sm text-stone-600">
-                  Monaco crochet notation editor with diagnostics and draft preservation will appear
-                  here in Phase 3.
-                </p>
-                <pre className="mt-4 overflow-x-auto rounded-lg border border-stone-200 bg-stone-50 p-4 font-mono text-xs text-stone-700">
-                  {`Round 1: MR 6 SC (6)\nRound 2: INC x6 (12)\nRound 3: (SC, INC) x6 (18)`}
-                </pre>
+                <h2 className="mb-3 text-base font-semibold text-stone-900">
+                  Text Editor · {activeTargetLabel}
+                </h2>
+                <TextEditorPanel
+                  draftText={syncState.draftText}
+                  syncStatus={syncState.syncStatus}
+                  diagnostics={syncState.diagnostics}
+                  onChange={handleTextChange}
+                  onFormatCanonical={handleNormalizeText}
+                  onBlurFlush={() => flushTextDraft()}
+                />
               </section>
             )}
           </div>
@@ -127,17 +338,33 @@ export function WorkspaceView({ onBackToDashboard }: WorkspaceViewProps) {
             <h2 className="text-sm font-semibold text-stone-900">3D Preview</h2>
             <div className="mt-3 flex h-56 items-center justify-center rounded-lg border border-dashed border-stone-300 bg-stone-50 p-4 text-center">
               <p className="text-xs leading-relaxed text-stone-600">
-                Empty preview state. Add a supported pattern to render a 3D approximation in Phase
-                5.
+                {syncState.canonicalDocument.instructions.length === 0
+                  ? "Empty preview state. Add a supported pattern to render a 3D approximation in Phase 5."
+                  : `Valid canonical pattern ready (${syncState.canonicalDocument.instructions.length} ${
+                      syncState.canonicalDocument.instructions.length === 1 ? "entry" : "entries"
+                    }). 3D mesh generation connects in Phase 5.`}
               </p>
             </div>
           </div>
 
           <div className="border-t border-stone-200 pt-4">
             <h3 className="text-sm font-semibold text-stone-900">Appearance</h3>
-            <p className="mt-1 text-xs text-stone-600">
-              Per-part yarn color controls will be connected in Phase 6.
-            </p>
+            {activePart ? (
+              <div className="mt-2 flex items-center gap-2 text-xs text-stone-700">
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-4 rounded-full border border-stone-300"
+                  style={{ backgroundColor: activePart.appearance.color }}
+                />
+                <span>
+                  {activePart.name} color: <code>{activePart.appearance.color}</code>
+                </span>
+              </div>
+            ) : (
+              <p className="mt-1 text-xs text-stone-600">
+                Per-part yarn color controls will be connected in Phase 6.
+              </p>
+            )}
           </div>
         </aside>
       </div>
@@ -146,8 +373,15 @@ export function WorkspaceView({ onBackToDashboard }: WorkspaceViewProps) {
         aria-label="Workspace status"
         className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 bg-white px-4 py-2 text-xs text-stone-600"
       >
-        <span>Validation: Ready (0 errors, 0 warnings)</span>
-        <span>Stitch Count: 0</span>
+        <span>
+          Validation: {errorCount === 0 ? "Valid syntax" : "Syntax errors"} ({errorCount}{" "}
+          {errorCount === 1 ? "error" : "errors"}, {warningCount}{" "}
+          {warningCount === 1 ? "warning" : "warnings"}) · Schema v{project.schemaVersion}
+        </span>
+        <span>
+          Rounds/Entries: {syncState.canonicalDocument.instructions.length} · Sync:{" "}
+          {syncState.syncStatus}
+        </span>
       </footer>
     </div>
   );
