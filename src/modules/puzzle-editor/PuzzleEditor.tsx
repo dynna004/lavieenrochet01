@@ -20,11 +20,12 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   addChildToContainer,
   addRoundOrRow,
   createInlineBlock,
+  duplicateRoundOrRow,
   moveNodeByDirection,
   removeNodeById,
   reorderContainerChildren,
@@ -335,9 +336,11 @@ function SortableBlockItem({
 interface SortableRoundCardProps {
   node: Extract<PatternNode, { type: "round" | "row" }>;
   metrics?: RoundValidationMetrics;
+  isRecentlyAdded?: boolean;
   index: number;
   totalTopLevel: number;
   onUpdateNode: (nodeId: string, updater: (node: PatternNode) => PatternNode) => void;
+  onDuplicateNode: (nodeId: string) => void;
   onRemoveNode: (nodeId: string) => void;
   onMoveTopLevel: (nodeId: string, direction: "up" | "down") => void;
   onMoveChild: (parentId: string, nodeId: string, direction: "up" | "down") => void;
@@ -348,9 +351,11 @@ interface SortableRoundCardProps {
 function SortableRoundCard({
   node,
   metrics,
+  isRecentlyAdded = false,
   index,
   totalTopLevel,
   onUpdateNode,
+  onDuplicateNode,
   onRemoveNode,
   onMoveTopLevel,
   onMoveChild,
@@ -358,10 +363,22 @@ function SortableRoundCard({
   onReorderChildren,
 }: SortableRoundCardProps) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: node.id });
+  const cardElementRef = useRef<HTMLElement | null>(null);
   const [declaredInput, setDeclaredInput] = useState(
     node.declaredCount !== undefined ? String(node.declaredCount) : "",
   );
   const [declaredError, setDeclaredError] = useState<string | null>(null);
+
+  // Otomatis scroll ke kartu Round/Row yang baru saja dibuat agar langsung terlihat di layar
+  useEffect(() => {
+    if (
+      isRecentlyAdded &&
+      cardElementRef.current &&
+      typeof cardElementRef.current.scrollIntoView === "function"
+    ) {
+      cardElementRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [isRecentlyAdded]);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -418,10 +435,15 @@ function SortableRoundCard({
 
   return (
     <section
-      ref={setNodeRef}
+      ref={(el) => {
+        setNodeRef(el);
+        cardElementRef.current = el;
+      }}
       style={style}
       aria-label={`${label} ${node.number}`}
-      className="rounded-xl border border-stone-200 bg-white p-4 shadow-2xs"
+      className={`rounded-xl border bg-white p-4 shadow-2xs transition ${
+        isRecentlyAdded ? "border-amber-500 ring-2 ring-amber-300/70" : "border-stone-200"
+      }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -481,9 +503,57 @@ function SortableRoundCard({
               {metrics.calculatedCount} st
             </span>
           )}
+          {/* Pemilih warna benang khusus per Round/Row (motif belang / stripes) */}
+          <span className="inline-flex items-center gap-1">
+            <input
+              type="color"
+              aria-label={`Color for ${label} ${node.number}`}
+              title={
+                node.color
+                  ? `${label} ${node.number} color: ${node.color}`
+                  : `Set custom yarn color for ${label} ${node.number}`
+              }
+              value={node.color ?? "#d97757"}
+              onChange={(event) =>
+                onUpdateNode(node.id, (current) =>
+                  current.type === "round" || current.type === "row"
+                    ? { ...current, color: event.target.value.toLowerCase() }
+                    : current,
+                )
+              }
+              className={`h-5 w-6 cursor-pointer rounded border p-0.5 ${
+                node.color ? "border-amber-600 bg-amber-50" : "border-stone-300 bg-white opacity-70"
+              }`}
+            />
+            {node.color && (
+              <button
+                type="button"
+                aria-label={`Reset color for ${label} ${node.number}`}
+                title="Inherit part color"
+                onClick={() =>
+                  onUpdateNode(node.id, (current) =>
+                    current.type === "round" || current.type === "row"
+                      ? { ...current, color: undefined }
+                      : current,
+                  )
+                }
+                className="rounded border border-stone-200 px-1 text-[10px] text-stone-500 hover:bg-stone-100"
+              >
+                ×
+              </button>
+            )}
+          </span>
         </div>
 
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label={`Duplicate ${label} ${node.number}`}
+            onClick={() => onDuplicateNode(node.id)}
+            className="rounded border border-amber-200 bg-amber-50/70 px-2 py-0.5 text-xs font-medium text-amber-900 hover:bg-amber-100"
+          >
+            Duplicate
+          </button>
           <button
             type="button"
             aria-label={`Move ${label} ${node.number} up`}
@@ -512,6 +582,13 @@ function SortableRoundCard({
           </button>
         </div>
       </div>
+
+      {node.type === "row" && (
+        <p className="mt-2 rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] text-sky-900">
+          Flat Row — digunakan untuk rajutan datar. Gunakan <strong>Round</strong> jika ingin
+          menambah lapisan ke model amigurumi 3D melingkar.
+        </p>
+      )}
 
       <div className="mt-3 space-y-2">
         {node.children.length === 0 ? (
@@ -584,14 +661,23 @@ function SortableRoundCard({
 }
 
 export function PuzzleEditor({ document, syncStatus, roundMetrics, onChange }: PuzzleEditorProps) {
+  const [lastAddedId, setLastAddedId] = useState<string | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
   const handleAddContainer = (type: "round" | "row") => {
-    const { document: nextDoc } = addRoundOrRow(document, type);
+    const { document: nextDoc, createdId } = addRoundOrRow(document, type);
+    setLastAddedId(createdId);
     onChange(nextDoc);
+  };
+
+  const handleDuplicateContainer = (nodeId: string) => {
+    const result = duplicateRoundOrRow(document, nodeId);
+    if (!result) return;
+    setLastAddedId(result.createdId);
+    onChange(result.document);
   };
 
   const handleUpdateNode = (nodeId: string, updater: (node: PatternNode) => PatternNode) => {
@@ -685,9 +771,11 @@ export function PuzzleEditor({ document, syncStatus, roundMetrics, onChange }: P
                       key={node.id}
                       node={node}
                       metrics={roundMetrics?.get(node.id)}
+                      isRecentlyAdded={node.id === lastAddedId}
                       index={index}
                       totalTopLevel={document.instructions.length}
                       onUpdateNode={handleUpdateNode}
+                      onDuplicateNode={handleDuplicateContainer}
                       onRemoveNode={handleRemoveNode}
                       onMoveTopLevel={handleMoveTopLevel}
                       onMoveChild={handleMoveChild}
@@ -720,6 +808,26 @@ export function PuzzleEditor({ document, syncStatus, roundMetrics, onChange }: P
             </div>
           </SortableContext>
         </DndContext>
+      )}
+
+      {/* Tombol tambah cepat di bagian bawah agar tidak perlu scroll kembali ke atas */}
+      {document.instructions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-stone-200 pt-3">
+          <button
+            type="button"
+            onClick={() => handleAddContainer("round")}
+            className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-medium text-white shadow-2xs transition hover:bg-amber-800"
+          >
+            + Add Round (3D)
+          </button>
+          <button
+            type="button"
+            onClick={() => handleAddContainer("row")}
+            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-800 transition hover:bg-stone-100"
+          >
+            + Add Row (Flat)
+          </button>
+        </div>
       )}
     </div>
   );

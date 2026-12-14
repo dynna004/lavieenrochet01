@@ -10,7 +10,19 @@ export type GeometryStatus = "empty" | "ready" | "partial" | "unsupported" | "er
 
 /** Klasifikasi perkiraan bentuk dasar dari profil perubahan jumlah stitch antar-round. */
 export type ShapeClassification =
-  "empty" | "sphere" | "oval" | "cylinder" | "cone" | "tapered" | "custom" | "unsupported";
+  | "empty"
+  | "disc"
+  | "bowl"
+  | "sphere"
+  | "oval"
+  | "cylinder"
+  | "cone"
+  | "tapered"
+  | "custom"
+  | "unsupported";
+
+/** Jenis operasi per stitch yang diekspansi dalam 1 Round untuk sambungan 3D akurat. */
+export type ExpandedStitchOpKind = "normal" | "increase" | "decrease";
 
 /** Satu cincin penampang (cross-section) yang mewakili 1 Round pada sumbu vertikal Y. */
 export interface CrossSectionRing {
@@ -19,6 +31,10 @@ export interface CrossSectionRing {
   radius: number;
   stitchCount: number;
   sourceType: "round" | "row";
+  /** Urutan operasi stitch terurai (mis. ["normal", "increase", ...]) untuk pemetaan 1→2 INC & 2→1 DEC. */
+  operations: ExpandedStitchOpKind[];
+  /** Warna benang khusus untuk round ini jika diatur pengguna; kosong berarti ikut warna part. */
+  color?: string;
 }
 
 /** Parameter opsional untuk menyesuaikan asumsi dimensi benang/tusukan saat membentuk 3D. */

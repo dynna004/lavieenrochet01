@@ -14,19 +14,95 @@
  *    - Jika pola mencampur `Round` dan `Row`, `Round` tetap dirender dengan status `"partial"`
  *      disertai peringatan bahwa bagian `Row` dilewati.
  */
-import type { PatternDocument } from "../pattern-domain";
+import type { PatternDocument, PatternNode } from "../pattern-domain";
 import { validatePatternDocument, type RoundValidationMetrics } from "../pattern-validator";
 import type {
   CrossSectionRing,
+  ExpandedStitchOpKind,
   GeometryProfileOptions,
   PartGeometryData,
   ShapeClassification,
 } from "./types";
 
 const DEFAULT_STITCH_WIDTH = 0.18;
-const DEFAULT_STITCH_HEIGHT = 0.18;
-const DEFAULT_RADIAL_SEGMENTS = 36;
-const MIN_VERTICAL_STEP_RATIO = 0.32;
+const DEFAULT_STITCH_HEIGHT = 0.215;
+const DEFAULT_RADIAL_SEGMENTS = 48;
+/**
+ * Rasio ketinggian minimal saat `+6 SC` (atau lebih) per round pada lingkaran datar murni:
+ * dalam rajutan amigurumi nyata, menambah +6 SC per round (`dr ≈ 6 * w / (2*PI)`)
+ * menghasilkan cakram datar (flat circle), BUKAN langsung naik miring menjadi kerucut.
+ */
+const FLAT_CIRCLE_MIN_VERTICAL_RATIO = 0.06;
+
+/**
+ * Penghalusan kurva Chaikin (corner-cutting subdivision) agar sudut patah antar-round
+ * membulat organik & empuk seperti amigurumi yang sudah diisi dakron (fiberfill).
+ * Titik ujung pertama & terakhir dipertahankan agar kutub MR / bukaan mangkok tetap akurat.
+ */
+function smoothProfileChaikin(points: [number, number][], passes = 2): [number, number][] {
+  if (points.length < 3) {
+    return points;
+  }
+
+  let current = points;
+  for (let pass = 0; pass < passes; pass += 1) {
+    const next: [number, number][] = [current[0]];
+    for (let i = 0; i < current.length - 1; i += 1) {
+      const [r0, y0] = current[i];
+      const [r1, y1] = current[i + 1];
+      next.push([r0 * 0.75 + r1 * 0.25, y0 * 0.75 + y1 * 0.25]);
+      next.push([r0 * 0.25 + r1 * 0.75, y0 * 0.25 + y1 * 0.75]);
+    }
+    next.push(current[current.length - 1]);
+    current = next;
+  }
+
+  return current;
+}
+
+/**
+ * Menguraikan isi 1 Round (termasuk blok Repeat) menjadi urutan operasi stitch individual
+ * agar lapisan 3D tahu persis stitch mana yang `normal` (1→1), `increase` (1→2 melebar),
+ * atau `decrease` (2→1 menyempit).
+ */
+function expandRoundOperations(nodes: PatternNode[], depth = 0): ExpandedStitchOpKind[] {
+  if (depth > 6) {
+    return [];
+  }
+
+  const ops: ExpandedStitchOpKind[] = [];
+  for (const node of nodes) {
+    switch (node.type) {
+      case "stitch":
+        if (node.kind !== "SL_ST") {
+          for (let i = 0; i < node.count; i += 1) {
+            ops.push("normal");
+          }
+        }
+        break;
+      case "increase":
+        for (let i = 0; i < node.count; i += 1) {
+          ops.push("increase");
+        }
+        break;
+      case "decrease":
+        for (let i = 0; i < node.count; i += 1) {
+          ops.push("decrease");
+        }
+        break;
+      case "repeat": {
+        const inner = expandRoundOperations(node.children, depth + 1);
+        for (let t = 0; t < node.times; t += 1) {
+          ops.push(...inner);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return ops;
+}
 
 /**
  * Mengklasifikasikan profil cincin menjadi bentuk geometris dasar (sphere, oval, cylinder, dll.)
@@ -63,18 +139,33 @@ export function classifyRingProfile(
     if (diff < -0.01) hasDecrease = true;
   }
 
-  // Hanya melebar atau hanya menyempit secara monoton -> kerucut / meruncing
+  const diameter = Math.max(maxRadius * 2, 0.001);
+  const aspectRatio = totalHeight / diameter;
+
+  // Hanya melebar atau hanya menyempit secara monoton:
+  // - Sangat rendah (< 0.12)  -> cakram datar ("disc", mis. MR 6 -> 6 INC -> 12 INC)
+  // - Rendah-sedang (< 0.42)  -> mangkok membulat ("bowl", mis. MR 6 -> 12 -> 18 -> 24 -> 30)
+  // - Tinggi (>= 0.42)        -> kerucut ("cone", mis. penambahan lambat +3 SC/round)
   if (hasIncrease && !hasDecrease) {
+    if (aspectRatio < 0.12) {
+      return "disc";
+    }
+    if (aspectRatio < 0.42) {
+      return "bowl";
+    }
     return rings[0].stitchCount <= 8 ? "cone" : "tapered";
   }
   if (hasDecrease && !hasIncrease) {
+    if (aspectRatio < 0.12) {
+      return "disc";
+    }
+    if (aspectRatio < 0.42) {
+      return "bowl";
+    }
     return rings[rings.length - 1].stitchCount <= 8 ? "cone" : "tapered";
   }
 
   // Melebar lalu menyempit -> bedakan bola (sphere) vs lonjong (oval) dari rasio tinggi/diameter
-  const diameter = Math.max(maxRadius * 2, 0.001);
-  const aspectRatio = totalHeight / diameter;
-
   if (aspectRatio >= 0.68 && aspectRatio <= 1.25) {
     return "sphere";
   }
@@ -86,8 +177,51 @@ export function classifyRingProfile(
   return "custom";
 }
 
+/**
+ * Menghitung proporsi stitch pengubah ukuran (`INC` saat melebar, `DEC` saat menyempit)
+ * terhadap total operasi di dalam satu round.
+ *
+ * Semakin banyak `INC` dibanding `SC` (changeShare mendekati 1) -> round semakin MENDATAR:
+ * - `6 INC` (0 SC)           -> changeShare = 1.00 -> rata/datar
+ * - `(SC, INC) x6`           -> changeShare = 0.50 -> mulai melengkung lembut
+ * - `(2 SC, INC) x6`         -> changeShare = 0.33 -> mulai memangkok
+ * - `(3 SC, INC) x6`         -> changeShare = 0.25 -> semakin memangkok
+ * - `24 SC` (0 INC)          -> changeShare = 0.00 -> dinding tegak lurus
+ */
+function computeRoundChangeShare(
+  ops: ExpandedStitchOpKind[],
+  prevCount: number,
+  currCount: number,
+): number {
+  const isExpanding = currCount > prevCount;
+  const isShrinking = currCount < prevCount;
+  if (!isExpanding && !isShrinking) {
+    return 0;
+  }
+
+  if (ops.length > 0) {
+    const targetOp: ExpandedStitchOpKind = isExpanding ? "increase" : "decrease";
+    let changeOps = 0;
+    for (const op of ops) {
+      if (op === targetOp) {
+        changeOps += 1;
+      }
+    }
+    if (changeOps > 0) {
+      return Math.min(1, changeOps / ops.length);
+    }
+  }
+
+  // Fallback jika pengguna menulis jumlah SC langsung tanpa kata kunci INC/DEC
+  const delta = Math.abs(currCount - prevCount);
+  const denom = isExpanding ? Math.max(prevCount, 1) : Math.max(currCount, 1);
+  return Math.min(1, delta / denom);
+}
+
 function buildLatheProfile(
   circularRounds: RoundValidationMetrics[],
+  operationsByNodeId: Map<string, ExpandedStitchOpKind[]>,
+  colorByNodeId: Map<string, string>,
   stitchWidth: number,
   stitchHeight: number,
 ): {
@@ -96,23 +230,83 @@ function buildLatheProfile(
   height: number;
   maxRadius: number;
 } {
+  const rawRadii = circularRounds.map(
+    (round) => (round.calculatedCount * stitchWidth) / (2 * Math.PI),
+  );
+  const maxRawRadius = Math.max(...rawRadii, 0.001);
+  const flatCircleDr = (6 * stitchWidth) / (2 * Math.PI);
+
+  let hasIncrease = false;
+  let hasDecrease = false;
+  for (let i = 1; i < rawRadii.length; i += 1) {
+    const diff = rawRadii[i] - rawRadii[i - 1];
+    if (diff > 0.01) hasIncrease = true;
+    else if (diff < -0.01) hasDecrease = true;
+  }
+
+  const isClosedOrClosing = hasIncrease && hasDecrease;
+  const isUniformCylinder =
+    rawRadii.length >= 2 && Math.max(...rawRadii) - Math.min(...rawRadii) <= 0.02;
+
   const rawRings: CrossSectionRing[] = [];
   let currentY = 0;
 
   for (let i = 0; i < circularRounds.length; i += 1) {
     const round = circularRounds[i];
-    const radius = (round.calculatedCount * stitchWidth) / (2 * Math.PI);
+    const radius = rawRadii[i];
+    const roundOps = operationsByNodeId.get(round.nodeId) ?? [];
 
     if (i > 0) {
-      const prevRadius = rawRings[i - 1].radius;
+      const prevRound = circularRounds[i - 1];
+      const prevRadius = rawRadii[i - 1];
       const dr = Math.abs(radius - prevRadius);
-      // Pendekatan panjang benang: perubahan radius besar menghasilkan kenaikan Y lebih landai (melengkung)
-      const horizontalComponent = dr * 0.72;
-      const verticalSquared = Math.max(
-        0,
-        stitchHeight * stitchHeight - horizontalComponent * horizontalComponent,
-      );
-      const dy = Math.max(stitchHeight * MIN_VERTICAL_STEP_RATIO, Math.sqrt(verticalSquared));
+
+      let dy: number;
+      if (dr <= 0.01) {
+        // Round tetap (100% SC tanpa INC/DEC): dinding naik tegak lurus penuh 1 tinggi stitch
+        dy = stitchHeight;
+      } else {
+        // 1. Komponen perubahan keliling (`dr` vs +6 SC/round):
+        //    +3 SC/round -> baseVertical tinggi (kerucut)
+        //    +6 SC/round atau lebih -> baseVertical = 0 (dasar cakram)
+        const drRatio = Math.min(1, dr / flatCircleDr);
+        const baseVertical = Math.sqrt(Math.max(0, 1 - drRatio * drRatio));
+
+        // 2. Rasio SC vs INC/DEC di dalam round ini:
+        //    - Banyak INC (mis. 6 INC, 0 SC -> scShare = 0)        -> MENDATAR (flat)
+        //    - Seimbang (mis. (SC, INC) x6 -> scShare = 0.50)      -> mulai melengkung halus
+        //    - Lebih banyak SC (mis. (2 SC, INC) / (3 SC, INC))    -> semakin MEMANGKOK!
+        const changeShare = computeRoundChangeShare(
+          roundOps,
+          prevRound.calculatedCount,
+          round.calculatedCount,
+        );
+        const scShare = Math.max(0, 1 - changeShare);
+        const scCuppingFactor = Math.pow(scShare, 1.5) * 0.95;
+
+        const localVerticalFactor = Math.max(
+          FLAT_CIRCLE_MIN_VERTICAL_RATIO,
+          baseVertical,
+          scCuppingFactor,
+        );
+        const dyLocal = stitchHeight * localVerticalFactor;
+
+        if (isClosedOrClosing) {
+          // Untuk bentuk tertutup berisi dakron (bola/oval), gabungkan lembut dengan kelengkungan bola
+          // agar kutub tetap rata-membulat dan pipi menggembung alami tanpa sudut kerucut
+          const hPrev = Math.sqrt(
+            Math.max(0, maxRawRadius * maxRawRadius - Math.min(prevRadius, maxRawRadius) ** 2),
+          );
+          const hCurr = Math.sqrt(
+            Math.max(0, maxRawRadius * maxRawRadius - Math.min(radius, maxRawRadius) ** 2),
+          );
+          const dySphere = Math.min(stitchHeight * 0.96, Math.abs(hPrev - hCurr));
+          dy = Math.max(dyLocal, dyLocal * 0.3 + dySphere * 0.7);
+        } else {
+          dy = dyLocal;
+        }
+      }
+
       currentY += dy;
     }
 
@@ -122,56 +316,105 @@ function buildLatheProfile(
       radius,
       stitchCount: round.calculatedCount,
       sourceType: "round",
+      operations: roundOps,
+      color: colorByNodeId.get(round.nodeId),
     });
   }
+
+  // Relaksasi Laplacian halus (1 pass) pada radius ring interior non-silinder agar
+  // transisi dasar datar -> dinding -> kubah membulat lembut tanpa sudut patah
+  const relaxedRings: CrossSectionRing[] = rawRings.map((ring, idx) => {
+    if (isUniformCylinder || rawRings.length < 3 || idx === 0 || idx === rawRings.length - 1) {
+      return ring;
+    }
+    const prevR = rawRings[idx - 1].radius;
+    const nextR = rawRings[idx + 1].radius;
+    const smoothR = prevR * 0.12 + ring.radius * 0.76 + nextR * 0.12;
+    return { ...ring, radius: smoothR };
+  });
 
   const rawPoints: [number, number][] = [];
   const firstRound = circularRounds[0];
   const lastRound = circularRounds[circularRounds.length - 1];
-  const firstRing = rawRings[0];
-  const lastRing = rawRings[rawRings.length - 1];
+  const firstRing = relaxedRings[0];
+  const lastRing = relaxedRings[relaxedRings.length - 1];
 
-  // Tutup ujung bawah jika diawali Magic Ring atau lingkaran kecil (<= 8 stitch)
+  // Tutup ujung bawah (Magic Ring) secara RATA tangen horizontal agar pusat tidak pernah runcing/kerucut!
   const shouldCloseBottom = firstRound.startsWithMagicRing || firstRound.calculatedCount <= 8;
   if (shouldCloseBottom) {
-    rawPoints.push([0, firstRing.y - stitchHeight * 0.35]);
+    const bottomDrop = isClosedOrClosing ? stitchHeight * 0.09 : stitchHeight * 0.04;
+    const bottomY = firstRing.y - bottomDrop;
+    rawPoints.push([0, bottomY]);
+    rawPoints.push([firstRing.radius * 0.55, bottomY]);
   }
 
-  // Untuk pola 1 round saja, beri ketebalan minimal agar tetap membentuk cakram yang terlihat
-  if (rawRings.length === 1) {
+  // Untuk pola 1 round saja, beri ketebalan empuk minimal agar terlihat seperti cakram rajutan
+  if (relaxedRings.length === 1) {
     rawPoints.push([firstRing.radius, firstRing.y]);
-    rawPoints.push([firstRing.radius, firstRing.y + stitchHeight * 0.5]);
+    rawPoints.push([firstRing.radius, firstRing.y + stitchHeight * 0.35]);
     if (shouldCloseBottom) {
-      rawPoints.push([0, firstRing.y + stitchHeight * 0.5]);
+      rawPoints.push([firstRing.radius * 0.55, firstRing.y + stitchHeight * 0.4]);
+      rawPoints.push([0, firstRing.y + stitchHeight * 0.4]);
     }
   } else {
-    for (const ring of rawRings) {
-      rawPoints.push([ring.radius, ring.y]);
+    for (let idx = 0; idx < relaxedRings.length; idx += 1) {
+      const ring = relaxedRings[idx];
+      // Efek gembung dakron halus hanya pada bentuk tertutup (bola/oval); cakram datar tetap rata
+      const t = relaxedRings.length > 1 ? idx / (relaxedRings.length - 1) : 0;
+      const dakronPlumpFactor = isClosedOrClosing ? 1 + Math.sin(t * Math.PI) * 0.05 : 1;
+      rawPoints.push([ring.radius * dakronPlumpFactor, ring.y]);
     }
   }
 
-  // Tutup ujung atas jika pola menyempit ke jumlah stitch kecil (<= 8) setelah round yang lebih lebar
-  const maxRadius = Math.max(...rawRings.map((r) => r.radius), 0);
+  // Tutup ujung atas secara bulat datar jika menyempit (DEC); jika masih terbuka:
+  // - Untuk cakram datar (flat circle): teruskan tepi datar membulat (tanpa bibir mencuat ke atas)
+  // - Untuk mangkok/tabung tegak: tambahkan bibir gulung halus (rolled rim)
+  const maxRadius = Math.max(...relaxedRings.map((r) => r.radius), 0);
   const narrowedAtTop =
-    rawRings.length >= 2 && lastRound.calculatedCount <= 8 && lastRing.radius < maxRadius - 0.01;
+    relaxedRings.length >= 2 &&
+    lastRound.calculatedCount <= 8 &&
+    lastRing.radius < maxRadius - 0.01;
   if (narrowedAtTop) {
-    rawPoints.push([0, lastRing.y + stitchHeight * 0.35]);
+    const topRise = isClosedOrClosing ? stitchHeight * 0.09 : stitchHeight * 0.04;
+    const topY = lastRing.y + topRise;
+    rawPoints.push([lastRing.radius * 0.55, topY]);
+    rawPoints.push([0, topY]);
+  } else if (relaxedRings.length >= 2) {
+    const prevRing = relaxedRings[relaxedRings.length - 2];
+    const lastDr = lastRing.radius - prevRing.radius;
+    const lastDy = lastRing.y - prevRing.y;
+
+    if (lastDr > 0.02) {
+      // Cakram datar atau mangkok yang masih melebar: teruskan tepi halus searah tangen
+      const segLen = Math.max(0.001, Math.hypot(lastDr, lastDy));
+      rawPoints.push([
+        lastRing.radius + (lastDr / segLen) * (stitchWidth * 0.16),
+        lastRing.y + (lastDy / segLen) * (stitchHeight * 0.12),
+      ]);
+    } else {
+      // Mangkok / silinder berdinding tegak: bibir gulung tumpul membulat
+      rawPoints.push([lastRing.radius * 0.97, lastRing.y + stitchHeight * 0.14]);
+      rawPoints.push([lastRing.radius * 0.91, lastRing.y + stitchHeight * 0.16]);
+    }
   }
 
+  // 3 pass Chaikin subdivision agar seluruh sudut patah berubah menjadi kurva dakron super halus
+  const smoothedPoints = smoothProfileChaikin(rawPoints, 3);
+
   // Pusatkan koordinat Y di sekitar 0 agar transform posisi part intuitif
-  const minY = Math.min(...rawPoints.map((pt) => pt[1]));
-  const maxY = Math.max(...rawPoints.map((pt) => pt[1]));
+  const minY = Math.min(...smoothedPoints.map((pt) => pt[1]));
+  const maxY = Math.max(...smoothedPoints.map((pt) => pt[1]));
   const midY = (minY + maxY) / 2;
   const height = Math.max(maxY - minY, 0);
 
-  const centeredRings = rawRings.map((ring) => ({
+  const centeredRings = relaxedRings.map((ring) => ({
     ...ring,
     y: Number((ring.y - midY).toFixed(4)),
     radius: Number(ring.radius.toFixed(4)),
   }));
 
-  const centeredPoints: [number, number][] = rawPoints.map(([r, y]) => [
-    Number(r.toFixed(4)),
+  const centeredPoints: [number, number][] = smoothedPoints.map(([r, y]) => [
+    Number(Math.max(0, r).toFixed(4)),
     Number((y - midY).toFixed(4)),
   ]);
 
@@ -246,7 +489,24 @@ export function generateGeometryFromPattern(
     };
   }
 
-  const profile = buildLatheProfile(circularRounds, stitchWidth, stitchHeight);
+  const operationsByNodeId = new Map<string, ExpandedStitchOpKind[]>();
+  const colorByNodeId = new Map<string, string>();
+  for (const node of document.instructions) {
+    if (node.type === "round") {
+      operationsByNodeId.set(node.id, expandRoundOperations(node.children));
+      if (node.color) {
+        colorByNodeId.set(node.id, node.color);
+      }
+    }
+  }
+
+  const profile = buildLatheProfile(
+    circularRounds,
+    operationsByNodeId,
+    colorByNodeId,
+    stitchWidth,
+    stitchHeight,
+  );
   const shapeClassification = classifyRingProfile(profile.rings, profile.height, profile.maxRadius);
 
   const warnings: string[] = [];

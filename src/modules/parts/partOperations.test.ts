@@ -1,6 +1,7 @@
 import {
   addPart,
   createPart,
+  duplicatePart,
   removePart,
   renamePart,
   reorderPart,
@@ -87,5 +88,32 @@ describe("partOperations", () => {
 
     const shown = togglePartVisibility(hidden, head.id);
     expect(shown[0].visible).toBe(true);
+  });
+
+  it("duplicates a part with fresh node IDs, sequential name, and side-by-side X offset", () => {
+    const leg = createPart("Leg", 0, "#7b9e89");
+    leg.pattern.instructions = [
+      {
+        id: "node_orig_r1",
+        type: "round",
+        number: 1,
+        children: [{ id: "node_orig_sc", type: "stitch", kind: "SC", count: 6 }],
+      },
+    ];
+    leg.transform.position = [-0.6, 0, 0];
+
+    const res = duplicatePart([leg], leg.id);
+    expect(res).not.toBeNull();
+    if (!res) return;
+
+    expect(res.parts).toHaveLength(2);
+    expect(res.duplicatedPart.name).toBe("Leg 2");
+    expect(res.duplicatedPart.id).not.toBe(leg.id);
+    expect(res.duplicatedPart.appearance.color).toBe("#7b9e89");
+    // Mirrors non-zero X symmetrically (-0.6 -> +0.6) so left/right legs sit side by side
+    expect(res.duplicatedPart.transform.position[0]).toBe(0.6);
+    // Cloned pattern nodes receive fresh independent IDs
+    expect(res.duplicatedPart.pattern.id).not.toBe(leg.pattern.id);
+    expect(res.duplicatedPart.pattern.instructions[0].id).not.toBe("node_orig_r1");
   });
 });

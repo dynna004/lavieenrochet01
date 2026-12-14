@@ -42,6 +42,7 @@ interface WorkspaceViewProps {
   onSelectPart: (partId: string) => void;
   onAddPart: (name: string) => void;
   onRenamePart: (partId: string, nextName: string) => void;
+  onDuplicatePart: (partId: string) => void;
   onReorderPart: (partId: string, direction: "up" | "down") => void;
   onTogglePartVisibility: (partId: string) => void;
   onRemovePart: (partId: string) => void;
@@ -77,6 +78,7 @@ export function WorkspaceView({
   onSelectPart,
   onAddPart,
   onRenamePart,
+  onDuplicatePart,
   onReorderPart,
   onTogglePartVisibility,
   onRemovePart,
@@ -196,6 +198,21 @@ export function WorkspaceView({
     onUpdatePartTransform(activePart.id, {
       ...activePart.transform,
       position: nextPosition,
+    });
+  };
+
+  /** Mengatur rotasi part dalam derajat (dikonversi ke radian untuk Three.js) agar mudah menyambungkan part. */
+  const handleRotationDegChange = (axisIndex: 0 | 1 | 2, rawValue: string) => {
+    if (!activePart) return;
+    const degrees = Number.parseFloat(rawValue);
+    if (!Number.isFinite(degrees)) return;
+
+    const nextRotation: [number, number, number] = [...activePart.transform.rotation];
+    nextRotation[axisIndex] = Number(((degrees * Math.PI) / 180).toFixed(4));
+
+    onUpdatePartTransform(activePart.id, {
+      ...activePart.transform,
+      rotation: nextRotation,
     });
   };
 
@@ -359,6 +376,10 @@ export function WorkspaceView({
               onAddPart(name);
             }}
             onRenamePart={onRenamePart}
+            onDuplicatePart={(partId) => {
+              flushTextDraft();
+              onDuplicatePart(partId);
+            }}
             onReorderPart={onReorderPart}
             onTogglePartVisibility={onTogglePartVisibility}
             onRemovePart={onRemovePart}
@@ -419,6 +440,28 @@ export function WorkspaceView({
                         aria-label={`${activePart.name} Position ${axisLabel}`}
                         value={activePart.transform.position[axisIndex]}
                         onChange={(event) => handleAxisChange(axisIndex, event.target.value)}
+                        className="mt-0.5 rounded border border-stone-300 bg-white px-1.5 py-1 text-xs text-stone-900"
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                {(["X", "Y", "Z"] as const).map((axisLabel, idx) => {
+                  const axisIndex = idx as 0 | 1 | 2;
+                  const degValue = Math.round(
+                    (activePart.transform.rotation[axisIndex] * 180) / Math.PI,
+                  );
+                  return (
+                    <label key={axisLabel} className="flex flex-col text-[11px] text-stone-600">
+                      <span>Rot {axisLabel} (°)</span>
+                      <input
+                        type="number"
+                        step="15"
+                        aria-label={`${activePart.name} Rotation ${axisLabel}`}
+                        value={degValue}
+                        onChange={(event) => handleRotationDegChange(axisIndex, event.target.value)}
                         className="mt-0.5 rounded border border-stone-300 bg-white px-1.5 py-1 text-xs text-stone-900"
                       />
                     </label>

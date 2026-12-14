@@ -10,6 +10,7 @@ interface PartListPanelProps {
   onSelectPart: (partId: string) => void;
   onAddPart: (name: string) => void;
   onRenamePart: (partId: string, nextName: string) => void;
+  onDuplicatePart: (partId: string) => void;
   onReorderPart: (partId: string, direction: "up" | "down") => void;
   onTogglePartVisibility: (partId: string) => void;
   onRemovePart: (partId: string) => void;
@@ -23,6 +24,7 @@ export function PartListPanel({
   onSelectPart,
   onAddPart,
   onRenamePart,
+  onDuplicatePart,
   onReorderPart,
   onTogglePartVisibility,
   onRemovePart,
@@ -306,6 +308,14 @@ export function PartListPanel({
                             className="rounded border border-stone-200 bg-white px-1.5 py-0.5 text-[11px] text-stone-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             Down
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Duplicate ${part.name}`}
+                            onClick={() => onDuplicatePart(part.id)}
+                            className="rounded border border-amber-200 bg-amber-50/70 px-1.5 py-0.5 text-[11px] font-medium text-amber-900 transition hover:bg-amber-100"
+                          >
+                            Duplicate
                           </button>
                           <button
                             type="button"

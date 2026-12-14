@@ -87,7 +87,9 @@ function serializeSequence(nodes: PatternNode[]): string {
 
 function serializeTopLevelNode(node: PatternNode): string {
   if (node.type === "round" || node.type === "row") {
-    const prefix = node.type === "round" ? `Round ${node.number}:` : `Row ${node.number}:`;
+    const colorTag = node.color ? ` [${node.color.toLowerCase()}]` : "";
+    const prefix =
+      node.type === "round" ? `Round ${node.number}${colorTag}:` : `Row ${node.number}${colorTag}:`;
     const body = serializeSequence(node.children);
     const countSuffix = node.declaredCount !== undefined ? ` (${node.declaredCount})` : "";
 

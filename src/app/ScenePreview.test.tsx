@@ -199,6 +199,13 @@ describe("3D Preview & Part Assembly (T-08, T-09)", () => {
     fireEvent.click(screen.getByRole("button", { name: "All" }));
     expect(screen.getByText("R8 / 8")).toBeInTheDocument();
 
+    // Duplicate Head (with sample sphere) -> renders 2 parts side-by-side with offset X
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate Head" }));
+    expect(screen.getByText("Parts (2)")).toBeInTheDocument();
+    expect(screen.getByText(/2 parts rendered/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Puzzle Editor · Head 2" })).toBeInTheDocument();
+    expect(screen.getByText(/pos\(1.1, 0, 0\)/)).toBeInTheDocument();
+
     await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
   });
 });

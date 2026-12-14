@@ -2,6 +2,7 @@ export { PartListPanel } from "./PartListPanel";
 export {
   addPart,
   createPart,
+  duplicatePart,
   normalizePartOrder,
   removePart,
   renamePart,

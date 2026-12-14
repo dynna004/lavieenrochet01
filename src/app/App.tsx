@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   addPart,
+  duplicatePart,
   removePart,
   renamePart,
   reorderPart,
@@ -236,6 +237,26 @@ export function App({ repository }: AppProps) {
     );
   };
 
+  /** Menduplikasi part (beserta pola & warna) dan langsung memilih salinan barunya. */
+  const handleDuplicatePart = (partId: string) => {
+    if (!activeProject) {
+      return;
+    }
+
+    const result = duplicatePart(activeProject.parts, partId);
+    if (!result) {
+      return;
+    }
+
+    setActivePartId(result.duplicatedPart.id);
+    commitActiveProjectUpdate((current) =>
+      touchProject({
+        ...current,
+        parts: result.parts,
+      }),
+    );
+  };
+
   const handleReorderPart = (partId: string, direction: "up" | "down") => {
     commitActiveProjectUpdate((current) =>
       touchProject({
@@ -358,6 +379,7 @@ export function App({ repository }: AppProps) {
         onSelectPart={setActivePartId}
         onAddPart={handleAddPart}
         onRenamePart={handleRenamePart}
+        onDuplicatePart={handleDuplicatePart}
         onReorderPart={handleReorderPart}
         onTogglePartVisibility={handleTogglePartVisibility}
         onRemovePart={handleRemovePart}

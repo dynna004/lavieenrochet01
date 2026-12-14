@@ -24,7 +24,10 @@ export function registerCrochetLanguage(monaco: typeof Monaco): void {
       root: [
         [/#.*$/, "comment"],
         [/\/\/.*$/, "comment"],
-        [/^(?:round|rnd|r|row)\s*\d+\s*:/i, "keyword"],
+        [
+          /^(?:round|rnd|r|row)\s*\d+(?:\s*\[\s*(?:color\s*:\s*)?#[0-9a-f]{6}\s*\])?\s*:/i,
+          "keyword",
+        ],
         [/\bMR\b/i, "type"],
         [/\b(?:INC|DEC)\b/i, "operator"],
         [/\b(?:SL\s+ST|SLST|SL_ST|SC|HDC|DC|CH|JOIN)\b/i, "identifier"],

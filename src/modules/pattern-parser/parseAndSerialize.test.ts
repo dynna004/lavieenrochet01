@@ -99,4 +99,31 @@ describe("pattern-parser and pattern-serializer", () => {
       expect(deepNesting.diagnostics.some((d) => d.code === "MAX_NESTING_EXCEEDED")).toBe(true);
     }
   });
+
+  it("parses, normalizes, and round-trips optional per-round color tags", () => {
+    const input = [
+      "Round 1: MR 6 SC (6)",
+      "R2 [color: #7B9E89]: inc x6 (12)",
+      "Round 3 [#f3e8d2]: (SC, INC) x6 (18)",
+    ].join("\n");
+
+    const parsed = parsePatternText(input);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const normalized = serializePattern(parsed.document);
+    expect(normalized).toBe(
+      [
+        "Round 1: MR 6 SC (6)",
+        "Round 2 [#7b9e89]: INC x6 (12)",
+        "Round 3 [#f3e8d2]: (SC, INC) x6 (18)",
+      ].join("\n"),
+    );
+
+    const reparsed = parsePatternText(normalized);
+    expect(reparsed.ok).toBe(true);
+    if (reparsed.ok) {
+      expect(arePatternDocumentsSemanticallyEqual(parsed.document, reparsed.document)).toBe(true);
+    }
+  });
 });

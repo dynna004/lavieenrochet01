@@ -1,28 +1,45 @@
 /**
- * Generator penempatan tusukan (stitch) 3D per Round secara murni (tanpa Three.js/React).
+ * Generator penempatan tusukan (stitch) 3D per Round dengan topologi sambungan crochet nyata:
  *
- * Cara kerja:
- * - Untuk setiap `CrossSectionRing`, menyebarkan `stitchCount` tusukan secara merata
- *   mengelilingi keliling lingkaran, dengan pergeseran spiral setengah-stitch antar-round
- *   agar pola menyerupai rajutan amigurumi spiral asli.
- * - Menghitung kemiringan permukaan (meridian tilt) dari selisih radius & tinggi terhadap
- *   round tetangga sehingga stitch di puncak/dasar bola miring mengikuti kontur lengkungan.
- * - Mendukung `maxVisibleRounds` untuk fitur Round Growth Slider (melihat pola tumbuh per round).
+ * 1. Arah kemiringan mangkok (`tiltX`):
+ *    - `rotationY = -angle + PI/2` mengarahkan sumbu lokal `+Z` keluar (radial outward).
+ *    - Dengan aturan tangan kanan di Three.js, `tiltX = +Math.atan2(dr, dy)`:
+ *      * Saat melebar (`SC -> INC`, `dr > 0`): `tiltX > 0` -> puncak stitch miring KELUAR
+ *        membentuk **mangkok terbuka di atas**.
+ *      * Saat lurus (`SC -> SC`, `dr = 0`): `tiltX = 0` -> dinding tegak lurus.
+ *      * Saat menyempit (`DEC`, `dr < 0`): `tiltX < 0` -> puncak stitch miring KE DALAM
+ *        menutup kubah/bola.
+ *
+ * 2. Sambungan induk -> anak per operasi stitch:
+ *    - `normal` (SC/HDC/DC): 1 stitch induk -> 1 stitch anak lurus (`fanZ = 0`).
+ *    - `increase` (INC): 1 stitch induk -> **2 stitch anak** yang berbagi 1 titik pangkal
+ *      di bawahnya dan **mekar menyamping (`fanZ = ±0.26 rad`)** membentuk huruf V melebar (`\ /`).
+ *    - `decrease` (DEC): 2 stitch induk -> **1 stitch anak** di tengah keduanya dengan pangkal
+ *      sedikit lebih lebar untuk menyatukan 2 stitch menjadi 1.
  */
-import type { CrossSectionRing, PartGeometryData } from "./types";
+import type { CrossSectionRing, ExpandedStitchOpKind, PartGeometryData } from "./types";
 
 export const MAX_STITCH_INSTANCES_PER_PART = 3600;
+const INC_FAN_RADIANS = 0.17;
 
 export interface StitchInstanceData {
   position: [number, number, number];
-  /** Rotasi terhadap sumbu Y agar bagian depan "V" menghadap keluar permukaan. */
+  /** Rotasi sumbu Y agar wajah "V" menghadap keluar permukaan. */
   rotationY: number;
-  /** Kemiringan terhadap permukaan vertikal agar mengikuti kelengkungan bola/kerucut. */
+  /** Kemiringan keluar/dalam terhadap sumbu vertikal (+ = membuka mangkok, - = menutup kubah). */
   tiltX: number;
+  /** Sudut mekar menyamping: ±0.17 rad untuk pasangan 2 stitch milik 1 INC, 0 untuk SC/DEC. */
+  fanZ: number;
   /** Skala [lebar, tinggi, tebal] menyesuaikan kerapatan stitch di keliling round. */
   scale: [number, number, number];
   /** Indeks round 0-based (dipakai untuk variasi warna tipis antar-round & growth slider). */
   roundIndex: number;
+  /** Jenis operasi asal stitch ini ("normal", "increase", atau "decrease"). */
+  opKind: ExpandedStitchOpKind;
+  /** Indeks stitch induk pada round sebelumnya (untuk pelacakan sambungan 1→2 INC & 2→1 DEC). */
+  parentIndex: number;
+  /** Warna benang khusus untuk round ini (opsional; kosong = pakai warna dasar part). */
+  color?: string;
 }
 
 /**
@@ -45,7 +62,6 @@ export function sliceLathePointsByRounds(
   const activeRings = geometry.rings.slice(0, clamped);
   const points: [number, number][] = [];
 
-  // Jika geometri asli menutup dasar di radius 0, pertahankan penutup bawah
   if (geometry.lathePoints.length > 0 && geometry.lathePoints[0][0] === 0) {
     points.push(geometry.lathePoints[0]);
   }
@@ -54,17 +70,70 @@ export function sliceLathePointsByRounds(
     const only = activeRings[0];
     points.push([only.radius, only.y]);
     points.push([only.radius, only.y + 0.09]);
-  } else {
-    for (const ring of activeRings) {
-      points.push([ring.radius, ring.y]);
+    return points;
+  }
+
+  for (const ring of activeRings) {
+    points.push([ring.radius, ring.y]);
+  }
+
+  // Haluskan kurva 1 pass Chaikin agar tampilan saat menggeser Growth Slider juga tetap lembut
+  if (points.length >= 3) {
+    const smoothed: [number, number][] = [points[0]];
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const [r0, y0] = points[i];
+      const [r1, y1] = points[i + 1];
+      smoothed.push([r0 * 0.75 + r1 * 0.25, y0 * 0.75 + y1 * 0.25]);
+      smoothed.push([r0 * 0.25 + r1 * 0.75, y0 * 0.25 + y1 * 0.75]);
     }
+    smoothed.push(points[points.length - 1]);
+    return smoothed;
   }
 
   return points;
 }
 
 /**
- * Menghasilkan daftar `StitchInstanceData` untuk seluruh round aktif dalam `PartGeometryData`.
+ * Menghitung sudut kemiringan permukaan (`tiltX`) pada round ke-`rIdx`.
+ * Bernilai POSITIF saat round melebar (membuka mangkok ke atas) dan NEGATIF saat menyempit (DEC).
+ */
+function computeOutwardTiltX(rings: CrossSectionRing[], rIdx: number): number {
+  if (rings.length < 2) {
+    return 0;
+  }
+
+  const current = rings[rIdx];
+  // Gunakan segmen masuk (dari round sebelumnya) sebagai penentu utama kemiringan sambungan,
+  // lalu haluskan dengan segmen keluar jika bukan round terakhir.
+  let dr = 0;
+  let dy = 0;
+
+  if (rIdx === 0) {
+    dr = rings[1].radius - current.radius;
+    dy = rings[1].y - current.y;
+  } else if (rIdx === rings.length - 1) {
+    dr = current.radius - rings[rIdx - 1].radius;
+    dy = current.y - rings[rIdx - 1].y;
+  } else {
+    dr = rings[rIdx + 1].radius - rings[rIdx - 1].radius;
+    dy = rings[rIdx + 1].y - rings[rIdx - 1].y;
+  }
+
+  if (dy <= 0.0001) {
+    return 0;
+  }
+
+  // +dr menghasilkan tiltX > 0:
+  // - Pada lingkaran datar (dr besar, dy sangat kecil), tiltX mendekati +PI/2 agar tusukan
+  //   terhampar RATA mendatar mengikuti cakram crochet (tidak mencuat seperti kerucut/sisik).
+  // - Pada dinding tegak (dr = 0), tiltX = 0 (berdiri tegak).
+  // - Pada penurunan DEC (dr < 0), tiltX < 0 (melengkung lembut menutup ke dalam).
+  return Math.atan2(dr, dy) * 0.94;
+}
+
+/**
+ * Menghasilkan daftar `StitchInstanceData` lengkap dengan sambungan `normal`, `increase` (1→2),
+ * dan `decrease` (2→1) untuk seluruh round aktif dalam `PartGeometryData`.
  */
 export function generateStitchInstances(
   geometry: PartGeometryData,
@@ -80,55 +149,155 @@ export function generateStitchInstances(
   }
 
   const instances: StitchInstanceData[] = [];
+  let prevStitchAngles: number[] = [];
 
   for (let rIdx = 0; rIdx < rings.length; rIdx += 1) {
     const ring = rings[rIdx];
     const count = Math.max(1, ring.stitchCount);
+    const tiltX = computeOutwardTiltX(rings, rIdx);
 
-    // Hitung kemiringan permukaan dari round sebelumnya & berikutnya
-    const prevRing = rings[Math.max(0, rIdx - 1)];
-    const nextRing = rings[Math.min(rings.length - 1, rIdx + 1)];
-    const dr = nextRing.radius - prevRing.radius;
-    const dy = nextRing.y - prevRing.y;
-    const tiltX = dy > 0.0001 ? Math.atan2(-dr, dy) * 0.72 : 0;
-
-    // Hitung jarak busur per stitch agar tusukan saling bersentuhan rapat tanpa celah besar
     const circumference = Math.max(2 * Math.PI * ring.radius, 0.2);
     const arcPerStitch = circumference / count;
-    const stitchWidthScale = Math.min(Math.max(arcPerStitch / 0.16, 0.55), 1.45);
+    const stitchWidthScale = Math.min(Math.max(arcPerStitch / 0.16, 0.58), 1.4);
 
     const verticalStep =
-      rIdx > 0
-        ? Math.hypot(ring.radius - rings[rIdx - 1].radius, ring.y - rings[rIdx - 1].y)
-        : 0.18;
-    const stitchHeightScale = Math.min(Math.max(verticalStep / 0.17, 0.7), 1.35);
+      rIdx > 0 ? Math.hypot(ring.radius - rings[rIdx - 1].radius, ring.y - rings[rIdx - 1].y) : 0.2;
+    const stitchHeightScale = Math.min(Math.max(verticalStep / 0.19, 0.72), 1.35);
 
-    // Geser sudut setengah stitch di setiap round ganjil (efek rajutan spiral)
-    const spiralOffset = (rIdx % 2) * (Math.PI / count);
+    const operations: ExpandedStitchOpKind[] =
+      ring.operations.length > 0 ? ring.operations : Array(count).fill("normal");
 
-    for (let sIdx = 0; sIdx < count; sIdx += 1) {
-      if (instances.length >= MAX_STITCH_INSTANCES_PER_PART) {
-        return instances;
+    // Hitung total stitch yang akan dihasilkan oleh daftar operasi round ini
+    const expectedProduced = operations.reduce((sum, op) => sum + (op === "increase" ? 2 : 1), 0);
+    const totalOut = Math.max(1, expectedProduced);
+    const stepAngle = (Math.PI * 2) / totalOut;
+    const spiralOffset = (rIdx % 2) * (stepAngle * 0.35);
+
+    const currentAngles: number[] = [];
+    let parentCursor = 0;
+    let outCursor = 0;
+
+    for (const op of operations) {
+      if (op === "increase") {
+        // 1 stitch induk di bawah -> 2 stitch anak yang mekar ke kiri & kanan membentuk V melebar
+        const parentIdx = parentCursor;
+        const uniformLeft = (outCursor / totalOut) * Math.PI * 2 + spiralOffset;
+        const uniformRight = ((outCursor + 1) / totalOut) * Math.PI * 2 + spiralOffset;
+
+        // Jika ada posisi induk dari round sebelumnya, tarik sedikit pangkal keduanya mendekati induk
+        const parentAngle =
+          prevStitchAngles.length > 0
+            ? prevStitchAngles[parentIdx % prevStitchAngles.length]
+            : (uniformLeft + uniformRight) / 2;
+
+        const pairHalfSpread = stepAngle * 0.42;
+        const leftAngle = parentAngle - pairHalfSpread;
+        const rightAngle = parentAngle + pairHalfSpread;
+
+        // Campurkan sudut induk + distribusi merata agar sekeliling cincin tetap seimbang
+        const finalLeftAngle =
+          prevStitchAngles.length > 0 ? uniformLeft * 0.65 + leftAngle * 0.35 : uniformLeft;
+        const finalRightAngle =
+          prevStitchAngles.length > 0 ? uniformRight * 0.65 + rightAngle * 0.35 : uniformRight;
+
+        const pairEntries: Array<{ angle: number; fanZ: number }> = [
+          { angle: finalLeftAngle, fanZ: INC_FAN_RADIANS },
+          { angle: finalRightAngle, fanZ: -INC_FAN_RADIANS },
+        ];
+
+        for (const entry of pairEntries) {
+          if (instances.length >= MAX_STITCH_INSTANCES_PER_PART) {
+            return instances;
+          }
+
+          const x = Math.cos(entry.angle) * ring.radius;
+          const z = Math.sin(entry.angle) * ring.radius;
+          currentAngles.push(entry.angle);
+
+          instances.push({
+            position: [Number(x.toFixed(4)), ring.y, Number(z.toFixed(4))],
+            rotationY: Number((-entry.angle + Math.PI / 2).toFixed(4)),
+            tiltX: Number(tiltX.toFixed(4)),
+            fanZ: entry.fanZ,
+            scale: [
+              Number((stitchWidthScale * 0.94).toFixed(3)),
+              Number(stitchHeightScale.toFixed(3)),
+              Number(Math.min(stitchWidthScale, 1.12).toFixed(3)),
+            ],
+            roundIndex: rIdx,
+            opKind: "increase",
+            parentIndex: parentIdx,
+            color: ring.color,
+          });
+        }
+
+        parentCursor += 1;
+        outCursor += 2;
+      } else if (op === "decrease") {
+        // 2 stitch induk di bawah -> menyatu menjadi 1 stitch anak di tengahnya
+        if (instances.length >= MAX_STITCH_INSTANCES_PER_PART) {
+          return instances;
+        }
+
+        const parentIdx = parentCursor;
+        const angle = (outCursor / totalOut) * Math.PI * 2 + spiralOffset;
+        const x = Math.cos(angle) * ring.radius;
+        const z = Math.sin(angle) * ring.radius;
+        currentAngles.push(angle);
+
+        instances.push({
+          position: [Number(x.toFixed(4)), ring.y, Number(z.toFixed(4))],
+          rotationY: Number((-angle + Math.PI / 2).toFixed(4)),
+          tiltX: Number(tiltX.toFixed(4)),
+          fanZ: 0,
+          scale: [
+            Number((stitchWidthScale * 1.15).toFixed(3)),
+            Number(stitchHeightScale.toFixed(3)),
+            Number(Math.min(stitchWidthScale * 1.05, 1.18).toFixed(3)),
+          ],
+          roundIndex: rIdx,
+          opKind: "decrease",
+          parentIndex: parentIdx,
+          color: ring.color,
+        });
+
+        parentCursor += 2;
+        outCursor += 1;
+      } else {
+        // Stitch normal (SC / HDC / DC): 1 induk -> 1 anak lurus
+        if (instances.length >= MAX_STITCH_INSTANCES_PER_PART) {
+          return instances;
+        }
+
+        const parentIdx = parentCursor;
+        const angle = (outCursor / totalOut) * Math.PI * 2 + spiralOffset;
+        const x = Math.cos(angle) * ring.radius;
+        const z = Math.sin(angle) * ring.radius;
+        currentAngles.push(angle);
+
+        instances.push({
+          position: [Number(x.toFixed(4)), ring.y, Number(z.toFixed(4))],
+          rotationY: Number((-angle + Math.PI / 2).toFixed(4)),
+          tiltX: Number(tiltX.toFixed(4)),
+          fanZ: 0,
+          scale: [
+            Number(stitchWidthScale.toFixed(3)),
+            Number(stitchHeightScale.toFixed(3)),
+            Number(Math.min(stitchWidthScale, 1.15).toFixed(3)),
+          ],
+          roundIndex: rIdx,
+          opKind: "normal",
+          parentIndex: parentIdx,
+          color: ring.color,
+        });
+
+        parentCursor += 1;
+        outCursor += 1;
       }
-
-      const angle = (sIdx / count) * Math.PI * 2 + spiralOffset;
-      const x = Math.cos(angle) * ring.radius;
-      const z = Math.sin(angle) * ring.radius;
-
-      instances.push({
-        position: [Number(x.toFixed(4)), ring.y, Number(z.toFixed(4))],
-        rotationY: Number((-angle + Math.PI / 2).toFixed(4)),
-        tiltX: Number(tiltX.toFixed(4)),
-        scale: [
-          Number(stitchWidthScale.toFixed(3)),
-          Number(stitchHeightScale.toFixed(3)),
-          Number(Math.min(stitchWidthScale, 1.15).toFixed(3)),
-        ],
-        roundIndex: rIdx,
-      });
     }
+
+    prevStitchAngles = currentAngles;
   }
 
   return instances;
 }
-

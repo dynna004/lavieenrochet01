@@ -43,9 +43,88 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
     expect(geom.rings).toHaveLength(8);
     expect(geom.height).toBeGreaterThan(0.5);
     expect(geom.maxRadius).toBeGreaterThan(0.5);
+    // Dakron Chaikin smoothing subdivides interior corners so lathe profile has more points than raw rings
+    expect(geom.lathePoints.length).toBeGreaterThan(geom.rings.length * 2);
+    expect(geom.radialSegments).toBe(48);
     // Both bottom pole (MR) and top pole (small decrease ending) close at radius 0
     expect(geom.lathePoints[0][0]).toBe(0);
     expect(geom.lathePoints[geom.lathePoints.length - 1][0]).toBe(0);
+
+    // Spherical curvature: early polar increase (R1->R2) rises much more gently than shoulder (R3->R4)
+    const polarDy = geom.rings[1].y - geom.rings[0].y;
+    const shoulderDy = geom.rings[3].y - geom.rings[2].y;
+    expect(polarDy).toBeLessThan(shoulderDy * 0.6);
+  });
+
+  it("flattens high-INC rounds and cups progressively more as SC outnumbers INC per round", () => {
+    // 100% INC rounds (0 SC) lay flat as a disc
+    const allIncDoc = parseValid(
+      ["Round 1: MR 6 SC (6)", "Round 2: INC x6 (12)", "Round 3: INC x12 (24)"].join("\n"),
+    );
+    const allIncGeom = generateGeometryFromPattern(allIncDoc);
+    expect(allIncGeom.status).toBe("ready");
+    expect(allIncGeom.shapeClassification).toBe("disc");
+    expect(allIncGeom.height / (allIncGeom.maxRadius * 2)).toBeLessThan(0.1);
+
+    // As SC increases relative to INC per round (0 SC -> 1 SC -> 2 SC -> 3 SC per INC),
+    // each subsequent round cups upward more smoothly into a rounded bowl (not a linear cone!)
+    const progressiveDoc = parseValid(
+      [
+        "Round 1: MR 6 SC (6)",
+        "Round 2: INC x6 (12)",
+        "Round 3: (SC, INC) x6 (18)",
+        "Round 4: (2 SC, INC) x6 (24)",
+        "Round 5: (3 SC, INC) x6 (30)",
+      ].join("\n"),
+    );
+    const progressiveGeom = generateGeometryFromPattern(progressiveDoc);
+    expect(progressiveGeom.status).toBe("ready");
+    expect(progressiveGeom.shapeClassification).toBe("bowl");
+
+    const dyR2 = progressiveGeom.rings[1].y - progressiveGeom.rings[0].y; // 100% INC (flattest)
+    const dyR3 = progressiveGeom.rings[2].y - progressiveGeom.rings[1].y; // 50% SC, 50% INC
+    const dyR4 = progressiveGeom.rings[3].y - progressiveGeom.rings[2].y; // 67% SC, 33% INC
+    const dyR5 = progressiveGeom.rings[4].y - progressiveGeom.rings[3].y; // 75% SC, 25% INC
+    expect(dyR2).toBeLessThan(0.03);
+    expect(dyR3).toBeGreaterThan(dyR2 * 2);
+    expect(dyR4).toBeGreaterThan(dyR3);
+    expect(dyR5).toBeGreaterThan(dyR4);
+
+    // Slower +3 SC increases per round still naturally rise into a genuine crochet cone
+    const coneDoc = parseValid(
+      [
+        "Round 1: MR 6 SC (6)",
+        "Round 2: (SC, INC) x3 (9)",
+        "Round 3: (2 SC, INC) x3 (12)",
+        "Round 4: (3 SC, INC) x3 (15)",
+      ].join("\n"),
+    );
+    const coneGeom = generateGeometryFromPattern(coneDoc);
+    expect(coneGeom.status).toBe("ready");
+    expect(coneGeom.shapeClassification).toBe("cone");
+    expect(coneGeom.height / (coneGeom.maxRadius * 2)).toBeGreaterThan(0.45);
+  });
+
+  it("forms a flat-bottomed open bowl when steady SC wall rounds follow progressive increases", () => {
+    const bowlDoc = parseValid(
+      [
+        "Round 1: MR 6 SC (6)",
+        "Round 2: INC x6 (12)",
+        "Round 3: (SC, INC) x6 (18)",
+        "Round 4: (2 SC, INC) x6 (24)",
+        "Round 5: 24 SC (24)",
+        "Round 6: 24 SC (24)",
+      ].join("\n"),
+    );
+
+    const bowlGeom = generateGeometryFromPattern(bowlDoc);
+    expect(bowlGeom.status).toBe("ready");
+    const baseRise = bowlGeom.rings[1].y - bowlGeom.rings[0].y;
+    const midCupRise = bowlGeom.rings[3].y - bowlGeom.rings[2].y;
+    const wallRise = bowlGeom.rings[5].y - bowlGeom.rings[4].y;
+    // All-INC base starts flat, SC-heavy INC cups upward, and 100% SC rises straight up
+    expect(baseRise).toBeLessThan(midCupRise * 0.25);
+    expect(midCupRise).toBeLessThan(wallRise);
   });
 
   it("approximates an elongated oval pattern when extra steady rounds are added", () => {

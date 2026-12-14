@@ -73,4 +73,3 @@ export function getProceduralYarnBumpTexture(): THREE.CanvasTexture | null {
   cachedYarnBumpTexture = texture;
   return texture;
 }
-

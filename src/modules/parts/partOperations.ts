@@ -3,8 +3,38 @@
  * Dipisah dari React agar logika tambah, rename, urutkan, dan hapus part mudah diuji.
  */
 import { createId } from "../../shared";
-import { createEmptyPatternDocument } from "../pattern-domain";
+import { createEmptyPatternDocument, type PatternNode } from "../pattern-domain";
 import { DEFAULT_PART_COLORS, type AmigurumiPart, type PartTransform } from "./types";
+
+/** Menyalin pohon PatternNode secara rekursif dengan ID baru agar part duplikat independen. */
+function clonePatternNodesWithFreshIds(nodes: PatternNode[]): PatternNode[] {
+  return nodes.map((node) => {
+    const freshId = createId("node");
+    if (node.type === "round" || node.type === "row" || node.type === "repeat") {
+      return {
+        ...node,
+        id: freshId,
+        children: clonePatternNodesWithFreshIds(node.children),
+      };
+    }
+    return {
+      ...node,
+      id: freshId,
+    };
+  });
+}
+
+/** Menghasilkan nama salinan yang rapi (mis. "Leg" -> "Leg 2", "Leg 2" -> "Leg 3"). */
+function buildDuplicatePartName(baseName: string, existingParts: AmigurumiPart[]): string {
+  const existingNames = new Set(existingParts.map((p) => p.name.toLowerCase()));
+  const stripped = baseName.replace(/\s+\d+$/, "").trim() || baseName;
+
+  let suffix = 2;
+  while (existingNames.has(`${stripped} ${suffix}`.toLowerCase())) {
+    suffix += 1;
+  }
+  return `${stripped} ${suffix}`;
+}
 
 /** Merapikan ulang nomor urut (`order`: 0, 1, 2, ...) setelah penambahan, hapus, atau reorder. */
 export function normalizePartOrder(parts: AmigurumiPart[]): AmigurumiPart[] {
@@ -151,4 +181,53 @@ export function updatePartColor(
  */
 export function togglePartVisibility(parts: AmigurumiPart[], partId: string): AmigurumiPart[] {
   return parts.map((part) => (part.id === partId ? { ...part, visible: !part.visible } : part));
+}
+
+/**
+ * Menduplikasi satu part beserta seluruh pola, warna, rotasi, dan skalanya (cocok untuk
+ * membuat sepasang kaki, tangan, atau telinga amigurumi).
+ * - Seluruh ID node pola dibuat baru agar pengeditan part hasil duplikat tidak mengubah part asli.
+ * - Posisi X otomatis digeser sedikit (atau dicerminkan jika posisi X tidak 0) supaya kedua part
+ *   langsung terlihat berdampingan di 3D dan mudah disambungkan.
+ */
+export function duplicatePart(
+  parts: AmigurumiPart[],
+  partId: string,
+): { parts: AmigurumiPart[]; duplicatedPart: AmigurumiPart } | null {
+  const sourceIndex = parts.findIndex((part) => part.id === partId);
+  if (sourceIndex === -1) {
+    return null;
+  }
+
+  const source = parts[sourceIndex];
+  const [srcX, srcY, srcZ] = source.transform.position;
+  // Jika X != 0, cerminkan ke sisi seberang (-X) agar simetris kiri/kanan; jika X == 0, geser +1.1
+  const nextX =
+    Math.abs(srcX) > 0.05 ? Number((-srcX).toFixed(2)) : Number((srcX + 1.1).toFixed(2));
+
+  const duplicatedPart: AmigurumiPart = {
+    id: createId("part"),
+    name: buildDuplicatePartName(source.name, parts),
+    pattern: {
+      id: createId("pattern"),
+      instructions: clonePatternNodesWithFreshIds(source.pattern.instructions),
+      metadata: source.pattern.metadata ? { ...source.pattern.metadata } : undefined,
+    },
+    transform: {
+      position: [nextX, srcY, srcZ],
+      rotation: [...source.transform.rotation],
+      scale: [...source.transform.scale],
+    },
+    appearance: { ...source.appearance },
+    order: sourceIndex + 1,
+    visible: source.visible,
+  };
+
+  const nextParts = [...parts];
+  nextParts.splice(sourceIndex + 1, 0, duplicatedPart);
+
+  return {
+    parts: normalizePartOrder(nextParts),
+    duplicatedPart,
+  };
 }

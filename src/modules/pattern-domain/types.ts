@@ -24,6 +24,8 @@ export type PatternNode =
       children: PatternNode[];
       /** Jumlah stitch akhir yang ditulis di pola, misal angka 12 pada "(12)". */
       declaredCount?: number;
+      /** Warna benang khusus untuk round ini (opsional, misal "#7b9e89"). Jika kosong, ikut warna part. */
+      color?: string;
     })
   | (BaseNode & {
       /** Pengerjaan bolak-balik/datar (flat), terpisah dari round karena mekanismenya beda. */
@@ -31,6 +33,8 @@ export type PatternNode =
       number: number;
       children: PatternNode[];
       declaredCount?: number;
+      /** Warna benang khusus untuk row ini (opsional, misal "#7b9e89"). */
+      color?: string;
     })
   | (BaseNode & {
       /** Instruksi Magic Ring ("MR") sebagai titik awal putaran melingkar. */

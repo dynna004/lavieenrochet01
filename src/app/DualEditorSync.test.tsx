@@ -151,4 +151,24 @@ describe("Dual-editor synchronization in Workspace (T-03, T-04, T-05)", () => {
 
     await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
   });
+
+  it("duplicates a round and applies per-round yarn color synced to text notation", async () => {
+    await openFreshProject("round-dup-color", "Striped Plush");
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Round" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ SC" }));
+    fireEvent.change(screen.getByLabelText("Stitch count for SC"), { target: { value: "12" } });
+
+    // Set Round 1 color to #7b9e89 and duplicate Round 1 -> creates Round 2 with same color & 12 SC
+    fireEvent.change(screen.getByLabelText("Color for Round 1"), { target: { value: "#7b9e89" } });
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate Round 1" }));
+
+    expect(screen.getByRole("region", { name: "Round 2" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    const textarea = screen.getByLabelText("Crochet pattern text editor") as HTMLTextAreaElement;
+    expect(textarea.value).toBe("Round 1 [#7b9e89]: 12 SC\nRound 2 [#7b9e89]: 12 SC");
+
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+  });
 });

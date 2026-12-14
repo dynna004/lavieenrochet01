@@ -4,6 +4,7 @@ export {
   addRoundOrRow,
   arePatternDocumentsSemanticallyEqual,
   createInlineBlock,
+  duplicateRoundOrRow,
   moveNodeByDirection,
   removeNodeById,
   reorderContainerChildren,

@@ -516,14 +516,17 @@ export function parsePatternText(text: string, existingDocId?: string): ParseRes
       continue;
     }
 
-    // Match Round / Rnd / R / Row header
-    const headerMatch = /^(round|rnd|r|row)\s*(\d*)\s*:(.*)$/i.exec(trimmed);
+    // Match Round / Rnd / R / Row header, opsional diikuti tag warna "[#rrggbb]" atau "[color: #rrggbb]"
+    const headerMatch =
+      /^(round|rnd|r|row)\s*(\d*)(?:\s*\[\s*(?:color\s*:\s*)?(#[0-9a-f]{6})\s*\])?\s*:(.*)$/i.exec(
+        trimmed,
+      );
     if (!headerMatch) {
       diagnostics.push({
         code: "INVALID_LINE_HEADER",
         severity: "error",
         message:
-          "Each pattern line must start with 'Round N:', 'Row N:', or 'R1:' (or '#' for notes).",
+          "Each pattern line must start with 'Round N:', 'Row N:', or 'R1:' (optional '[#rrggbb]' color tag, or '#' for notes).",
         line: lineNumber,
         column: leadingSpaces + 1,
         endColumn: leadingSpaces + Math.max(trimmed.length, 1) + 1,
@@ -533,7 +536,8 @@ export function parsePatternText(text: string, existingDocId?: string): ParseRes
 
     const keyword = headerMatch[1].toLowerCase();
     const numberStr = headerMatch[2];
-    const rawBody = headerMatch[3];
+    const roundColor = headerMatch[3]?.toLowerCase();
+    const rawBody = headerMatch[4];
     const bodyStartColumn = leadingSpaces + headerMatch[0].indexOf(":") + 2;
 
     if (!numberStr) {
@@ -598,6 +602,7 @@ export function parsePatternText(text: string, existingDocId?: string): ParseRes
       number: roundNumber,
       children,
       ...(declaredCount !== undefined ? { declaredCount } : {}),
+      ...(roundColor ? { color: roundColor } : {}),
     });
   }
 

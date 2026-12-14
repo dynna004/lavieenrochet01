@@ -76,20 +76,18 @@ function mergeSimpleGeometries(parts: THREE.BufferGeometry[]): THREE.BufferGeome
  * yang dipakai ulang untuk seluruh `InstancedMesh`.
  */
 function createCrochetVStitchGeometry(): THREE.BufferGeometry {
-  // Kaki kiri "V"
-  const leftLeg = new THREE.CapsuleGeometry(0.044, 0.095, 4, 8);
-  leftLeg.rotateZ(-0.34);
-  leftLeg.translate(-0.036, -0.008, 0.01);
+  // Simpul V-stitch membulat lembut (tanpa ujung kapsul tajam) seperti benang empuk berisi dakron
+  const leftLeg = new THREE.CapsuleGeometry(0.052, 0.072, 6, 12);
+  leftLeg.rotateZ(-0.26);
+  leftLeg.translate(-0.032, -0.005, 0.004);
 
-  // Kaki kanan "V"
-  const rightLeg = new THREE.CapsuleGeometry(0.044, 0.095, 4, 8);
-  rightLeg.rotateZ(0.34);
-  rightLeg.translate(0.036, -0.008, 0.01);
+  const rightLeg = new THREE.CapsuleGeometry(0.052, 0.072, 6, 12);
+  rightLeg.rotateZ(0.26);
+  rightLeg.translate(0.032, -0.005, 0.004);
 
-  // Lengkung atas (top crown loop) yang mengikat antar-round
-  const topLoop = new THREE.CapsuleGeometry(0.034, 0.088, 4, 8);
+  const topLoop = new THREE.CapsuleGeometry(0.042, 0.076, 6, 12);
   topLoop.rotateZ(Math.PI / 2);
-  topLoop.translate(0, 0.068, -0.006);
+  topLoop.translate(0, 0.056, -0.005);
 
   const merged = mergeSimpleGeometries([leftLeg, rightLeg, topLoop]);
   leftLeg.dispose();
@@ -128,14 +126,51 @@ function AmigurumiPartMesh({
     [part.geometry, maxVisibleRounds],
   );
 
-  // Geometri Smooth / Inner Core (pada mode stitches, radius diperkecil 0.90 agar jadi isian empuk)
+  // Geometri Smooth / Inner Core dengan vertex colors per-round agar motif belang (stripes)
+  // terlihat jelas baik pada mode Smooth maupun pada lapisan isian dakron di balik V-stitch!
   const latheGeometry = useMemo(() => {
-    const radiusScale = renderMode === "stitches" ? 0.9 : 1.0;
+    const radiusScale = renderMode === "stitches" ? 0.95 : 1.0;
     const vectors = slicedPoints.map(([r, y]) => new THREE.Vector2(r * radiusScale, y));
     const lathe = new THREE.LatheGeometry(vectors, part.geometry.radialSegments);
     lathe.computeVertexNormals();
+
+    const posAttr = lathe.attributes.position;
+    const colors = new Float32Array(posAttr.count * 3);
+    const rings = part.geometry.rings;
+    const baseHex = part.color;
+    const tempColor = new THREE.Color();
+
+    for (let i = 0; i < posAttr.count; i += 1) {
+      const vy = posAttr.getY(i);
+      let chosenHex = baseHex;
+
+      if (rings.length > 0) {
+        let nearestRing = rings[0];
+        let bestDist = Math.abs(vy - rings[0].y);
+        for (let r = 1; r < rings.length; r += 1) {
+          const dist = Math.abs(vy - rings[r].y);
+          if (dist < bestDist) {
+            bestDist = dist;
+            nearestRing = rings[r];
+          }
+        }
+        chosenHex = nearestRing.color ?? baseHex;
+      }
+
+      tempColor.set(chosenHex);
+      if (renderMode === "stitches") {
+        // Inti dakron sedikit lebih gelap agar celah antar-stitch berdimensi alami
+        tempColor.offsetHSL(0, 0.02, -0.11);
+      }
+
+      colors[i * 3] = tempColor.r;
+      colors[i * 3 + 1] = tempColor.g;
+      colors[i * 3 + 2] = tempColor.b;
+    }
+
+    lathe.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     return lathe;
-  }, [slicedPoints, part.geometry.radialSegments, renderMode]);
+  }, [slicedPoints, part.geometry.radialSegments, part.geometry.rings, part.color, renderMode]);
 
   useEffect(() => {
     return () => {
@@ -150,7 +185,7 @@ function AmigurumiPartMesh({
     return generateStitchInstances(part.geometry, maxVisibleRounds);
   }, [part.geometry, maxVisibleRounds, renderMode]);
 
-  // Isi matriks posisi/rotasi/skala & warna bergantian tipis per round ke InstancedMesh
+  // Isi matriks posisi/rotasi/skala & warna per-round (mendukung belang / stripes) ke InstancedMesh
   useLayoutEffect(() => {
     const mesh = instancedRef.current;
     if (!mesh || stitchInstances.length === 0) {
@@ -158,8 +193,7 @@ function AmigurumiPartMesh({
     }
 
     const dummy = new THREE.Object3D();
-    const baseColor = new THREE.Color(part.color);
-    const altColor = baseColor.clone().offsetHSL(0, 0.02, -0.045);
+    const stitchColor = new THREE.Color();
 
     for (let i = 0; i < stitchInstances.length; i += 1) {
       const inst = stitchInstances[i];
@@ -167,10 +201,19 @@ function AmigurumiPartMesh({
       dummy.rotation.set(0, 0, 0);
       dummy.rotateY(inst.rotationY);
       dummy.rotateX(inst.tiltX);
+      // Sudut mekar menyamping (fanZ): 2 stitch dari 1 INC tampak membelah melebar ke kiri & kanan
+      if (inst.fanZ !== 0) {
+        dummy.rotateZ(inst.fanZ);
+      }
       dummy.scale.set(inst.scale[0], inst.scale[1], inst.scale[2]);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
-      mesh.setColorAt(i, inst.roundIndex % 2 === 0 ? baseColor : altColor);
+
+      stitchColor.set(inst.color ?? part.color);
+      if (inst.roundIndex % 2 === 1) {
+        stitchColor.offsetHSL(0, 0.015, -0.035);
+      }
+      mesh.setColorAt(i, stitchColor);
     }
 
     mesh.instanceMatrix.needsUpdate = true;
@@ -178,12 +221,6 @@ function AmigurumiPartMesh({
       mesh.instanceColor.needsUpdate = true;
     }
   }, [stitchInstances, part.color]);
-
-  // Warna inti isian dibuat sedikit lebih gelap agar celah antar-stitch memiliki kedalaman alami (AO)
-  const innerCoreColor = useMemo(() => {
-    const c = new THREE.Color(part.color);
-    return `#${c.offsetHSL(0, 0.03, -0.14).getHexString()}`;
-  }, [part.color]);
 
   const handleClick = (event: { stopPropagation: () => void }) => {
     event.stopPropagation();
@@ -199,18 +236,19 @@ function AmigurumiPartMesh({
       scale={part.transform.scale}
       onClick={handleClick}
     >
-      {/* Core empuk (pada mode stitches) atau mesh utama (pada mode smooth) */}
+      {/* Core empuk (pada mode stitches) atau mesh utama (pada mode smooth) dengan vertexColors per-round */}
       {slicedPoints.length >= 2 && (
         <mesh geometry={latheGeometry} castShadow receiveShadow>
           <meshStandardMaterial
-            color={renderMode === "stitches" ? innerCoreColor : part.color}
+            color="#ffffff"
+            vertexColors
             bumpMap={yarnBumpTexture ?? undefined}
             bumpScale={renderMode === "stitches" ? 0.015 : 0.035}
             roughness={0.92}
             metalness={0.02}
             side={THREE.DoubleSide}
             emissive={isSelected ? "#92400e" : "#000000"}
-            emissiveIntensity={isSelected ? 0.1 : 0}
+            emissiveIntensity={isSelected ? 0.08 : 0}
           />
         </mesh>
       )}

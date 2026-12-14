@@ -70,6 +70,68 @@ export function addRoundOrRow(
   };
 }
 
+/** Menyalin pohon PatternNode dengan ID baru agar hasil duplikasi Round/Row independen. */
+function cloneChildrenWithFreshIds(nodes: PatternNode[]): PatternNode[] {
+  return nodes.map((node) => {
+    const freshId = createId("node");
+    if (node.type === "round" || node.type === "row" || node.type === "repeat") {
+      return {
+        ...node,
+        id: freshId,
+        children: cloneChildrenWithFreshIds(node.children),
+      };
+    }
+    return {
+      ...node,
+      id: freshId,
+    };
+  });
+}
+
+/**
+ * Menduplikasi 1 Round atau Row (beserta seluruh isi blok, declaredCount, dan warnanya)
+ * tepat di bawah aslinya, dengan nomor otomatis berikutnya.
+ */
+export function duplicateRoundOrRow(
+  document: PatternDocument,
+  nodeId: string,
+): { document: PatternDocument; createdId: string } | null {
+  const index = document.instructions.findIndex((node) => node.id === nodeId);
+  if (index === -1) {
+    return null;
+  }
+
+  const source = document.instructions[index];
+  if (source.type !== "round" && source.type !== "row") {
+    return null;
+  }
+
+  const existingNumbers = document.instructions
+    .filter(
+      (node): node is Extract<PatternNode, { type: "round" | "row" }> => node.type === source.type,
+    )
+    .map((node) => node.number);
+  const nextNumber = existingNumbers.length > 0 ? Math.max(...existingNumbers) + 1 : 1;
+
+  const createdNode: PatternNode = {
+    ...source,
+    id: createId("node"),
+    number: nextNumber,
+    children: cloneChildrenWithFreshIds(source.children),
+  };
+
+  const nextInstructions = [...document.instructions];
+  nextInstructions.splice(index + 1, 0, createdNode);
+
+  return {
+    document: {
+      ...document,
+      instructions: nextInstructions,
+    },
+    createdId: createdNode.id,
+  };
+}
+
 /**
  * Helper rekursif: menelusuri pohon PatternNode (termasuk children di dalam round/row/repeat)
  * dan menerapkan fungsi `transform` secara immutable.
@@ -254,6 +316,7 @@ function stripNodeIds(node: PatternNode): unknown {
         type: node.type,
         number: node.number,
         declaredCount: node.declaredCount ?? null,
+        color: node.color?.toLowerCase() ?? null,
         children: node.children.map(stripNodeIds),
       };
     case "magicRing":

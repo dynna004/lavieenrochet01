@@ -4,7 +4,7 @@
  * - Saat loading atau di lingkungan test jsdom: menampilkan textarea monospaced bernomor baris.
  * - Menampilkan badge status sinkronisasi dan daftar diagnostik (baris & kolom).
  */
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import type { PatternDiagnostic } from "../pattern-domain";
 import type { SyncStatus } from "../sync";
 
@@ -55,9 +55,23 @@ export function TextEditorPanel({
   onBlurFlush,
   usePlainTextarea,
 }: TextEditorPanelProps) {
+  const [copied, setCopied] = useState(false);
   const badge = SYNC_STATUS_BADGE[syncStatus];
   const shouldUsePlain = usePlainTextarea ?? isJsdomEnvironment();
   const lineCount = Math.max(draftText.split(/\r?\n/).length, 1);
+
+  const handleCopyText = async () => {
+    if (!draftText.trim()) return;
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(draftText);
+      }
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Abaikan jika browser membatasi clipboard API
+    }
+  };
 
   const plainTextarea = (
     <div className="flex overflow-hidden rounded-lg border border-stone-300 bg-stone-50">
@@ -92,14 +106,24 @@ export function TextEditorPanel({
           {badge.label}
         </span>
 
-        <button
-          type="button"
-          disabled={syncStatus === "invalid"}
-          onClick={onFormatCanonical}
-          className="rounded-lg border border-stone-300 bg-white px-3 py-1 text-xs font-medium text-stone-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          Format Canonical
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={!draftText.trim()}
+            onClick={() => void handleCopyText()}
+            className="rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {copied ? "Copied!" : "Copy Text"}
+          </button>
+          <button
+            type="button"
+            disabled={syncStatus === "invalid"}
+            onClick={onFormatCanonical}
+            className="rounded-lg border border-stone-300 bg-white px-3 py-1 text-xs font-medium text-stone-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Format Canonical
+          </button>
+        </div>
       </div>
 
       {shouldUsePlain ? (

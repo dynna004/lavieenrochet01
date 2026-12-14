@@ -8,6 +8,7 @@ export {
 } from "./stitchInstances";
 export type {
   CrossSectionRing,
+  ExpandedStitchOpKind,
   GeometryProfileOptions,
   GeometryStatus,
   PartGeometryData,
