@@ -6,6 +6,7 @@ export {
   removePart,
   renamePart,
   reorderPart,
+  updatePartTransform,
 } from "./partOperations";
 export {
   DEFAULT_PART_COLORS,

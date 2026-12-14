@@ -3,7 +3,14 @@
  * serta penghubung antara aksi UI, logika domain, dan penyimpanan lokal IndexedDB.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { addPart, removePart, renamePart, reorderPart } from "../modules/parts";
+import {
+  addPart,
+  removePart,
+  renamePart,
+  reorderPart,
+  updatePartTransform,
+  type PartTransform,
+} from "../modules/parts";
 import type { PatternDocument } from "../modules/pattern-domain";
 import {
   createProject,
@@ -250,6 +257,19 @@ export function App({ repository }: AppProps) {
     );
   };
 
+  /** Memperbarui transformasi 3D part tertentu dan menyimpannya ke IndexedDB. */
+  const handleUpdatePartTransform = useCallback(
+    (partId: string, nextTransform: PartTransform) => {
+      commitActiveProjectUpdate((current) =>
+        touchProject({
+          ...current,
+          parts: updatePartTransform(current.parts, partId, nextTransform),
+        }),
+      );
+    },
+    [commitActiveProjectUpdate],
+  );
+
   /**
    * Memperbarui `PatternDocument` milik target aktif (part aktif pada mode part-based,
    * atau `continuousPattern` pada mode continuous) lalu otomatis menyimpannya ke IndexedDB.
@@ -303,6 +323,7 @@ export function App({ repository }: AppProps) {
         onRenamePart={handleRenamePart}
         onReorderPart={handleReorderPart}
         onRemovePart={handleRemovePart}
+        onUpdatePartTransform={handleUpdatePartTransform}
         onUpdateActivePattern={handleUpdateActivePattern}
       />
     );

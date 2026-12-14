@@ -121,4 +121,3 @@ describe("TypeScript Pattern Engine & Validation Fixtures (T-06, T-07)", () => {
     expect(warningCodes).toContain("MIXED_ROUND_AND_ROW");
   });
 });
-

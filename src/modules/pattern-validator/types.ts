@@ -55,4 +55,3 @@ export interface PatternEngine {
   serialize(document: PatternDocument): string;
   validate(document: PatternDocument): PatternValidationResult;
 }
-

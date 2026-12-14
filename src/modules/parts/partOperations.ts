@@ -4,7 +4,7 @@
  */
 import { createId } from "../../shared";
 import { createEmptyPatternDocument } from "../pattern-domain";
-import { DEFAULT_PART_COLORS, type AmigurumiPart } from "./types";
+import { DEFAULT_PART_COLORS, type AmigurumiPart, type PartTransform } from "./types";
 
 /** Merapikan ulang nomor urut (`order`: 0, 1, 2, ...) setelah penambahan, hapus, atau reorder. */
 export function normalizePartOrder(parts: AmigurumiPart[]): AmigurumiPart[] {
@@ -114,4 +114,16 @@ export function removePart(
     parts: remaining,
     nextActivePartId: remaining[fallbackIndex].id,
   };
+}
+
+/**
+ * Memperbarui transformasi 3D (posisi, rotasi, skala) untuk satu part tertentu
+ * secara immutable tanpa mengubah pola crochet-nya.
+ */
+export function updatePartTransform(
+  parts: AmigurumiPart[],
+  partId: string,
+  transform: PartTransform,
+): AmigurumiPart[] {
+  return parts.map((part) => (part.id === partId ? { ...part, transform } : part));
 }

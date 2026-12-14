@@ -1,8 +1,10 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { PartListPanel } from "../parts";
+import { buildSceneAssembly } from "../geometry";
+import { PartListPanel, type PartTransform } from "../parts";
 import { createEmptyPatternDocument, type PatternDocument } from "../pattern-domain";
 import { typeScriptPatternEngine, type RoundValidationMetrics } from "../pattern-validator";
 import { PuzzleEditor } from "../puzzle-editor";
+import { ScenePreviewPanel } from "../scene";
 import { usePatternSync } from "../sync";
 import { TextEditorPanel } from "../text-editor";
 import type { ConstructionMode, Project } from "./types";
@@ -25,6 +27,7 @@ interface WorkspaceViewProps {
   onRenamePart: (partId: string, nextName: string) => void;
   onReorderPart: (partId: string, direction: "up" | "down") => void;
   onRemovePart: (partId: string) => void;
+  onUpdatePartTransform: (partId: string, nextTransform: PartTransform) => void;
   onUpdateActivePattern: (nextPattern: PatternDocument) => void;
 }
 
@@ -56,6 +59,7 @@ export function WorkspaceView({
   onRenamePart,
   onReorderPart,
   onRemovePart,
+  onUpdatePartTransform,
   onUpdateActivePattern,
 }: WorkspaceViewProps) {
   const [editorMode, setEditorMode] = useState<EditorMode>("puzzle");
@@ -92,6 +96,9 @@ export function WorkspaceView({
     () => typeScriptPatternEngine.validate(syncState.canonicalDocument),
     [syncState.canonicalDocument],
   );
+
+  // Bangun assembly 3D dari data Project kanonis (selalu memakai model valid terakhir)
+  const sceneAssembly = useMemo(() => buildSceneAssembly(project), [project]);
 
   const roundMetricsMap = useMemo(() => {
     const map = new Map<string, RoundValidationMetrics>();
@@ -353,18 +360,16 @@ export function WorkspaceView({
           aria-label="3D preview and appearance"
           className="flex flex-col gap-4 rounded-xl border border-stone-200 bg-white p-4 shadow-2xs"
         >
-          <div>
-            <h2 className="text-sm font-semibold text-stone-900">3D Preview</h2>
-            <div className="mt-3 flex h-56 items-center justify-center rounded-lg border border-dashed border-stone-300 bg-stone-50 p-4 text-center">
-              <p className="text-xs leading-relaxed text-stone-600">
-                {syncState.canonicalDocument.instructions.length === 0
-                  ? "Empty preview state. Add a supported pattern to render a 3D approximation in Phase 5."
-                  : `Pattern ready (${validation.rounds.length} ${
-                      validation.rounds.length === 1 ? "round/row" : "rounds/rows"
-                    }, final stitch count: ${validation.finalStitchCount}). 3D mesh generation connects in Phase 5.`}
-              </p>
-            </div>
-          </div>
+          <ScenePreviewPanel
+            assembly={sceneAssembly}
+            activePart={activePart}
+            isDraftInvalid={syncState.syncStatus === "invalid"}
+            onSelectPart={(partId) => {
+              flushTextDraft();
+              onSelectPart(partId);
+            }}
+            onUpdatePartTransform={onUpdatePartTransform}
+          />
 
           <div className="border-t border-stone-200 pt-4">
             <h3 className="text-sm font-semibold text-stone-900">Appearance</h3>

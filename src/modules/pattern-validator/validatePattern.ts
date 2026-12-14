@@ -447,4 +447,3 @@ export function validatePatternDocument(document: PatternDocument): PatternValid
     warningCount,
   };
 }
-

@@ -17,4 +17,3 @@ export const typeScriptPatternEngine: PatternEngine = {
   serialize: (document) => serializePattern(document),
   validate: (document) => validatePatternDocument(document),
 };
-

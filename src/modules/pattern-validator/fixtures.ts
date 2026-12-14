@@ -154,4 +154,3 @@ export const PATTERN_FIXTURES: PatternFixture[] = [
     expectedErrorCodes: ["UNSUPPORTED_TOKEN"],
   },
 ];
-

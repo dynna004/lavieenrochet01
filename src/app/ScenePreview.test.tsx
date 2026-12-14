@@ -1,0 +1,135 @@
+/**
+ * Integration tests untuk 3D Preview dan perakitan multi-part (skenario T-08 & T-09).
+ */
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { IDBFactory } from "fake-indexeddb";
+import { SceneErrorBoundary } from "../modules/scene";
+import { IndexedDbProjectRepository } from "../modules/storage";
+import { App } from "./App";
+
+async function createAndOpenProject(dbName: string, projectName: string) {
+  const factory = new IDBFactory();
+  const repo = new IndexedDbProjectRepository({ dbName, indexedDbFactory: factory });
+  const view = render(<App repository={repo} />);
+
+  await screen.findByText("No projects yet");
+  fireEvent.click(screen.getByRole("button", { name: "Create New Project" }));
+  fireEvent.change(screen.getByLabelText("Project Name"), { target: { value: projectName } });
+  fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
+
+  await screen.findByRole("heading", { name: projectName });
+  await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+
+  return { factory, dbName, repo, ...view };
+}
+
+describe("3D Preview & Part Assembly (T-08, T-09)", () => {
+  it("updates 3D preview from Empty to Ready on valid patterns and indicates Unsupported safely (T-08)", async () => {
+    await createAndOpenProject("t08-preview-update", "Sphere Plush");
+
+    expect(screen.getByLabelText("3D preview status")).toHaveTextContent("Empty");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    const textarea = screen.getByLabelText("Crochet pattern text editor");
+
+    // Enter a valid sphere pattern
+    fireEvent.change(textarea, {
+      target: {
+        value: [
+          "Round 1: MR 6 SC (6)",
+          "Round 2: INC x6 (12)",
+          "Round 3: (SC, INC) x6 (18)",
+          "Round 4: (2 SC, INC) x6 (24)",
+          "Round 5: 24 SC (24)",
+          "Round 6: (2 SC, DEC) x6 (18)",
+          "Round 7: (SC, DEC) x6 (12)",
+          "Round 8: DEC x6 (6)",
+        ].join("\n"),
+      },
+    });
+    fireEvent.blur(textarea);
+
+    expect(screen.getByLabelText("3D preview status")).toHaveTextContent("Ready");
+    expect(screen.getByText(/sphere/)).toBeInTheDocument();
+
+    // Change to flat Row-only pattern -> shows Unsupported clearly without crashing editor
+    fireEvent.change(textarea, {
+      target: { value: "Row 1: 10 CH, 10 SC (10)\nRow 2: CH, 10 SC (10)" },
+    });
+    fireEvent.blur(textarea);
+
+    expect(screen.getByLabelText("3D preview status")).toHaveTextContent("Unsupported");
+    expect(screen.getByText("Unsupported Pattern for 3D")).toBeInTheDocument();
+    // Editor remains fully usable
+    expect(screen.getByLabelText("Crochet pattern text editor")).toBeInTheDocument();
+
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+  });
+
+  it("displays all visible parts at their configured transforms and persists transforms across reload (T-09)", async () => {
+    const { factory, dbName, unmount } = await createAndOpenProject(
+      "t09-assembly",
+      "Multi-Part Bear",
+    );
+
+    // Give starter part "Head" a sphere pattern
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    fireEvent.change(screen.getByLabelText("Crochet pattern text editor"), {
+      target: { value: "Round 1: MR 6 SC (6)\nRound 2: INC x6 (12)\nRound 3: DEC x6 (6)" },
+    });
+    fireEvent.blur(screen.getByLabelText("Crochet pattern text editor"));
+
+    // Update Head Position Y to 1.8
+    fireEvent.change(screen.getByLabelText("Head Position Y"), { target: { value: "1.8" } });
+
+    // Add second part "Body" with a cylinder pattern
+    fireEvent.click(screen.getByRole("button", { name: "Add Part" }));
+    fireEvent.click(screen.getByRole("button", { name: "Body" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create Part" }));
+
+    fireEvent.change(screen.getByLabelText("Crochet pattern text editor"), {
+      target: { value: "Round 1: 18 SC (18)\nRound 2: 18 SC (18)\nRound 3: 18 SC (18)" },
+    });
+    fireEvent.blur(screen.getByLabelText("Crochet pattern text editor"));
+
+    expect(screen.getByText(/2 parts rendered/)).toBeInTheDocument();
+    expect(screen.getByText(/pos\(0, 1.8, 0\)/)).toBeInTheDocument();
+    expect(screen.getByText(/cylinder/)).toBeInTheDocument();
+
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+
+    // Reload from IndexedDB and verify transforms persisted
+    unmount();
+    const reloadedRepo = new IndexedDbProjectRepository({ dbName, indexedDbFactory: factory });
+    render(<App repository={reloadedRepo} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(screen.getByText(/2 parts rendered/)).toBeInTheDocument();
+    expect(screen.getByText(/pos\(0, 1.8, 0\)/)).toBeInTheDocument();
+  });
+
+  it("catches 3D rendering exceptions inside SceneErrorBoundary without crashing host UI", () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    function BrokenCanvas(): never {
+      throw new Error("Simulated WebGL context loss");
+    }
+
+    try {
+      render(
+        <div>
+          <p>Editor stays alive</p>
+          <SceneErrorBoundary>
+            <BrokenCanvas />
+          </SceneErrorBoundary>
+        </div>,
+      );
+
+      expect(screen.getByText("Editor stays alive")).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("Simulated WebGL context loss");
+    } finally {
+      consoleSpy.mockRestore();
+    }
+  });
+});
+
