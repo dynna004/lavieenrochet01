@@ -2,6 +2,7 @@ node_modules/
 dist/
 build/
 target/
+crates/*/pkg/
 .env
 .env.*
 .vscode/

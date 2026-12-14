@@ -1,6 +1,7 @@
 dist
 node_modules
 coverage
+crates
 docs
 AGENTS.md
 README.md
