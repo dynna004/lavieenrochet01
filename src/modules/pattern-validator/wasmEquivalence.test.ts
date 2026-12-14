@@ -144,4 +144,3 @@ describe("WASM Pattern Engine Adapter & Equivalence Suite (Phase 7)", () => {
     expect(valRes.diagnostics[0].code).toBe("WASM_BOUNDARY_ERROR");
   });
 });
-

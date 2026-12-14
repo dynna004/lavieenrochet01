@@ -48,7 +48,7 @@ export class SceneErrorBoundary extends Component<
       return (
         <div
           role="alert"
-          className="flex h-[420px] flex-col items-center justify-center rounded-xl border border-red-200 bg-red-50 p-6 text-center lg:h-[520px]"
+          className="flex h-full min-h-[460px] flex-col items-center justify-center rounded-xl border border-red-200 bg-red-50 p-6 text-center"
         >
           <p className="text-xs font-semibold text-red-900">3D Preview Error</p>
           <p className="mt-1 text-xs text-red-800">{this.state.errorMessage}</p>

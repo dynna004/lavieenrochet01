@@ -1,3 +1,9 @@
+/**
+ * Workspace utama Amigurumi 3D Studio bergaya Studio 3D Modern (full-viewport di desktop).
+ * - Kiri (260px, scroll internal): Parts list + Yarn Color + Part Transform.
+ * - Tengah (paling besar, 1.45fr): 3D Studio Viewport penuh dengan floating HUD.
+ * - Kanan (0.95fr, min 380px, scroll internal): Pattern Editor (Puzzle & Text).
+ */
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { buildSceneAssembly } from "../geometry";
 import { PartListPanel, type PartTransform } from "../parts";
@@ -114,7 +120,6 @@ export function WorkspaceView({
     [syncState.canonicalDocument],
   );
 
-  // Bangun assembly 3D dari data Project kanonis (selalu memakai model valid terakhir)
   const sceneAssembly = useMemo(() => buildSceneAssembly(project), [project]);
 
   const roundMetricsMap = useMemo(() => {
@@ -125,7 +130,6 @@ export function WorkspaceView({
     return map;
   }, [validation.rounds]);
 
-  // Saat draft teks invalid (syntax error), tampilkan error parser; jika valid, tampilkan diagnostik validator
   const activeDiagnostics =
     syncState.syncStatus === "invalid" ? syncState.diagnostics : validation.diagnostics;
 
@@ -181,9 +185,44 @@ export function WorkspaceView({
     setIsEditingTitle(false);
   };
 
+  const handleAxisChange = (axisIndex: 0 | 1 | 2, rawValue: string) => {
+    if (!activePart) return;
+    const numeric = Number.parseFloat(rawValue);
+    if (!Number.isFinite(numeric)) return;
+
+    const nextPosition: [number, number, number] = [...activePart.transform.position];
+    nextPosition[axisIndex] = numeric;
+
+    onUpdatePartTransform(activePart.id, {
+      ...activePart.transform,
+      position: nextPosition,
+    });
+  };
+
+  const handleUniformScaleChange = (rawValue: string) => {
+    if (!activePart) return;
+    const numeric = Number.parseFloat(rawValue);
+    if (!Number.isFinite(numeric) || numeric <= 0.1 || numeric > 5) return;
+
+    onUpdatePartTransform(activePart.id, {
+      ...activePart.transform,
+      scale: [numeric, numeric, numeric],
+    });
+  };
+
+  const handleResetTransform = () => {
+    if (!activePart) return;
+    onUpdatePartTransform(activePart.id, {
+      position: [0, activePart.order * 1.2, 0],
+      rotation: [0, 0, 0],
+      scale: [1, 1, 1],
+    });
+  };
+
   return (
-    <div className="flex min-h-screen flex-col bg-[#faf8f5] text-stone-900">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-white px-4 py-3">
+    <div className="flex min-h-screen flex-col bg-[#f5f2ed] text-stone-900 lg:h-screen lg:overflow-hidden">
+      {/* Top Studio Bar */}
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-white px-4 py-2.5">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -191,7 +230,7 @@ export function WorkspaceView({
               flushTextDraft();
               onBackToDashboard();
             }}
-            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 transition hover:bg-stone-100"
+            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 transition hover:bg-stone-100"
           >
             Dashboard
           </button>
@@ -228,7 +267,7 @@ export function WorkspaceView({
           ) : (
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-semibold text-stone-900">{project.name}</h1>
+                <h1 className="text-sm font-semibold text-stone-900">{project.name}</h1>
                 <button
                   type="button"
                   onClick={() => {
@@ -240,7 +279,7 @@ export function WorkspaceView({
                   Rename
                 </button>
               </div>
-              <p className="text-xs text-stone-500">
+              <p className="text-[11px] text-stone-500">
                 {project.constructionMode === "part-based"
                   ? "Part-Based Construction"
                   : "Continuous Pattern"}
@@ -254,7 +293,7 @@ export function WorkspaceView({
         <div className="flex items-center gap-2 text-xs">
           <span
             aria-live="polite"
-            className={`rounded-full border px-2.5 py-1 font-medium ${SAVE_STATUS_STYLE[saveStatus]}`}
+            className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${SAVE_STATUS_STYLE[saveStatus]}`}
           >
             {SAVE_STATUS_LABEL[saveStatus]}
           </span>
@@ -274,7 +313,7 @@ export function WorkspaceView({
       {saveError && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-900"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-900"
         >
           <div>
             <span className="font-semibold">Unable to save locally: {saveError.message}</span>{" "}
@@ -290,55 +329,46 @@ export function WorkspaceView({
         </div>
       )}
 
-      <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 lg:hidden">
-        Desktop workspace recommended for side-by-side pattern editing and 3D inspection.
+      <div className="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900 lg:hidden">
+        Desktop workspace recommended for side-by-side 3D studio and pattern editing.
       </div>
 
       {/*
-       * Tata letak desktop 3 kolom:
-       * - Kiri (230px): daftar part & mode konstruksi
-       * - Tengah (paling besar, 1.25fr): 3D Preview + Transform & Appearance
-       * - Kanan (0.9fr, min 360px): Pattern Editor (Puzzle & Text)
+       * Tata letak studio full-viewport 3 kolom:
+       * - Kiri (260px): Parts + Yarn Color + Part Transform (scroll mandiri)
+       * - Tengah (1.45fr — KOTAK PALING BESAR): 3D Studio Viewport penuh tanpa gangguan
+       * - Kanan (0.95fr, min 380px): Pattern Editor (Puzzle & Text, scroll mandiri)
        */}
-      <div className="grid flex-1 grid-cols-1 gap-4 p-4 lg:grid-cols-[230px_minmax(0,1.25fr)_minmax(360px,0.9fr)]">
-        <PartListPanel
-          constructionMode={project.constructionMode}
-          parts={project.parts}
-          activePartId={activePartId}
-          onChangeConstructionMode={(mode) => {
-            flushTextDraft();
-            onChangeConstructionMode(mode);
-          }}
-          onSelectPart={(partId) => {
-            flushTextDraft();
-            onSelectPart(partId);
-          }}
-          onAddPart={(name) => {
-            flushTextDraft();
-            onAddPart(name);
-          }}
-          onRenamePart={onRenamePart}
-          onReorderPart={onReorderPart}
-          onTogglePartVisibility={onTogglePartVisibility}
-          onRemovePart={onRemovePart}
-        />
-
-        <section
-          aria-label="3D preview and appearance"
-          className="flex flex-col gap-4 rounded-xl border border-stone-200 bg-white p-4 shadow-2xs"
-        >
-          <ScenePreviewPanel
-            assembly={sceneAssembly}
-            activePart={activePart}
-            isDraftInvalid={syncState.syncStatus === "invalid"}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 p-3 lg:grid-cols-[260px_minmax(0,1.45fr)_minmax(380px,0.95fr)]">
+        {/* Kolom Kiri: Parts, Warna Benang, dan Transformasi Perakitan */}
+        <div className="flex min-h-0 flex-col gap-3 lg:overflow-y-auto lg:pr-0.5">
+          <PartListPanel
+            constructionMode={project.constructionMode}
+            parts={project.parts}
+            activePartId={activePartId}
+            onChangeConstructionMode={(mode) => {
+              flushTextDraft();
+              onChangeConstructionMode(mode);
+            }}
             onSelectPart={(partId) => {
               flushTextDraft();
               onSelectPart(partId);
             }}
-            onUpdatePartTransform={onUpdatePartTransform}
+            onAddPart={(name) => {
+              flushTextDraft();
+              onAddPart(name);
+            }}
+            onRenamePart={onRenamePart}
+            onReorderPart={onReorderPart}
+            onTogglePartVisibility={onTogglePartVisibility}
+            onRemovePart={onRemovePart}
           />
 
-          <div className="border-t border-stone-200 pt-3">
+          {/* Panel Appearance (Warna Benang) */}
+          <section
+            aria-label="Appearance controls"
+            className="rounded-xl border border-stone-200 bg-white p-3.5 shadow-2xs"
+          >
             {project.constructionMode === "continuous" ? (
               <YarnColorControls
                 targetLabel="Continuous Pattern"
@@ -356,14 +386,85 @@ export function WorkspaceView({
                 Select or add a part to customize its yarn color.
               </p>
             )}
-          </div>
+          </section>
+
+          {/* Panel Transform Part untuk perakitan multi-part (FR-09 / T-09) */}
+          {activePart && (
+            <section
+              aria-label="Part transform controls"
+              className="space-y-2.5 rounded-xl border border-stone-200 bg-white p-3.5 shadow-2xs"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold text-stone-900">
+                  Transform · {activePart.name}
+                </h3>
+                <button
+                  type="button"
+                  onClick={handleResetTransform}
+                  className="rounded border border-stone-200 px-2 py-0.5 text-[11px] text-stone-600 hover:bg-stone-100"
+                >
+                  Reset
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                {(["X", "Y", "Z"] as const).map((axisLabel, idx) => {
+                  const axisIndex = idx as 0 | 1 | 2;
+                  return (
+                    <label key={axisLabel} className="flex flex-col text-[11px] text-stone-600">
+                      <span>Pos {axisLabel}</span>
+                      <input
+                        type="number"
+                        step="0.2"
+                        aria-label={`${activePart.name} Position ${axisLabel}`}
+                        value={activePart.transform.position[axisIndex]}
+                        onChange={(event) => handleAxisChange(axisIndex, event.target.value)}
+                        className="mt-0.5 rounded border border-stone-300 bg-white px-1.5 py-1 text-xs text-stone-900"
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+
+              <label className="flex items-center justify-between gap-2 text-[11px] text-stone-600">
+                <span>Uniform Scale</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0.2"
+                  max="5"
+                  aria-label={`${activePart.name} Scale`}
+                  value={activePart.transform.scale[0]}
+                  onChange={(event) => handleUniformScaleChange(event.target.value)}
+                  className="w-20 rounded border border-stone-300 bg-white px-2 py-1 text-xs text-stone-900"
+                />
+              </label>
+            </section>
+          )}
+        </div>
+
+        {/* Kolom Tengah Terbesar: 3D Studio Viewport */}
+        <section
+          aria-label="3D preview and appearance"
+          className="flex min-h-0 flex-col rounded-xl border border-stone-200 bg-white p-2.5 shadow-2xs"
+        >
+          <ScenePreviewPanel
+            assembly={sceneAssembly}
+            activePart={activePart}
+            isDraftInvalid={syncState.syncStatus === "invalid"}
+            onSelectPart={(partId) => {
+              flushTextDraft();
+              onSelectPart(partId);
+            }}
+          />
         </section>
 
+        {/* Kolom Kanan: Pattern Editor (Puzzle & Text) */}
         <main
           aria-label="Pattern editor"
-          className="flex flex-col rounded-xl border border-stone-200 bg-white shadow-2xs"
+          className="flex min-h-0 flex-col rounded-xl border border-stone-200 bg-white shadow-2xs"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-4 py-3">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-3.5 py-2.5">
             <div role="tablist" aria-label="Editor mode" className="flex gap-1">
               <button
                 type="button"
@@ -372,7 +473,7 @@ export function WorkspaceView({
                 aria-selected={editorMode === "puzzle"}
                 aria-controls="panel-puzzle"
                 onClick={() => handleSwitchEditorMode("puzzle")}
-                className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                   editorMode === "puzzle"
                     ? "bg-amber-700 text-white"
                     : "text-stone-700 hover:bg-stone-100"
@@ -387,7 +488,7 @@ export function WorkspaceView({
                 aria-selected={editorMode === "text"}
                 aria-controls="panel-text"
                 onClick={() => handleSwitchEditorMode("text")}
-                className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                   editorMode === "text"
                     ? "bg-amber-700 text-white"
                     : "text-stone-700 hover:bg-stone-100"
@@ -406,13 +507,13 @@ export function WorkspaceView({
                   Load Sample Sphere
                 </button>
               )}
-              <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-xs font-medium text-stone-700">
+              <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-[11px] font-medium text-stone-700">
                 Target: {activeTargetLabel}
               </span>
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
             {!hasActiveTarget ? (
               <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50 p-6 text-center">
                 <h2 className="text-base font-semibold text-stone-900">No Active Part Selected</h2>
@@ -423,7 +524,7 @@ export function WorkspaceView({
               </div>
             ) : editorMode === "puzzle" ? (
               <section id="panel-puzzle" role="tabpanel" aria-labelledby="tab-puzzle">
-                <h2 className="mb-3 text-base font-semibold text-stone-900">
+                <h2 className="mb-3 text-sm font-semibold text-stone-900">
                   Puzzle Editor · {activeTargetLabel}
                 </h2>
                 <PuzzleEditor
@@ -435,7 +536,7 @@ export function WorkspaceView({
               </section>
             ) : (
               <section id="panel-text" role="tabpanel" aria-labelledby="tab-text">
-                <h2 className="mb-3 text-base font-semibold text-stone-900">
+                <h2 className="mb-3 text-sm font-semibold text-stone-900">
                   Text Editor · {activeTargetLabel}
                 </h2>
                 <TextEditorPanel
@@ -452,9 +553,10 @@ export function WorkspaceView({
         </main>
       </div>
 
+      {/* Slim Bottom Status Bar */}
       <footer
         aria-label="Workspace status"
-        className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 bg-white px-4 py-2 text-xs text-stone-600"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-stone-200 bg-white px-4 py-1.5 text-[11px] text-stone-600"
       >
         <span>
           Validation:{" "}

@@ -172,4 +172,33 @@ describe("3D Preview & Part Assembly (T-08, T-09)", () => {
       "true",
     );
   });
+
+  it("supports switching between Yarn Stitches and Smooth modes and scrubbing Round Growth Slider", async () => {
+    await createAndOpenProject("revisi2-hud", "Yarn Studio Bear");
+
+    fireEvent.click(screen.getByRole("button", { name: "Load Sample Sphere" }));
+
+    // Default mode is Yarn Stitches
+    const stitchesBtn = screen.getByRole("button", { name: "Yarn Stitches" });
+    const smoothBtn = screen.getByRole("button", { name: "Smooth" });
+    expect(stitchesBtn).toHaveAttribute("aria-pressed", "true");
+    expect(smoothBtn).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText(/mode: stitches/)).toBeInTheDocument();
+
+    // Switch to Smooth mode
+    fireEvent.click(smoothBtn);
+    expect(smoothBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/mode: smooth/)).toBeInTheDocument();
+
+    // Scrub Round Growth Slider from 8 down to 3 and click All to restore
+    const slider = screen.getByLabelText("Round growth preview") as HTMLInputElement;
+    expect(screen.getByText("R8 / 8")).toBeInTheDocument();
+    fireEvent.change(slider, { target: { value: "3" } });
+    expect(screen.getByText("R3 / 8")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
+    expect(screen.getByText("R8 / 8")).toBeInTheDocument();
+
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+  });
 });
