@@ -3,7 +3,7 @@
  * Lapisan ini mengubah hasil validasi pola crochet menjadi profil cincin 2D/3D
  * (`CrossSectionRing` dan `lathePoints`) yang nantinya dirender oleh `src/modules/scene/`.
  */
-import type { PartTransform } from "../parts";
+import type { PartTransform, SafetyEyesConfig } from "../parts";
 import type { StitchKind } from "../pattern-domain";
 
 /** Status kesiapan geometri untuk 1 bagian atau keseluruhan scene. */
@@ -93,6 +93,7 @@ export interface ScenePartRenderItem {
   id: string;
   name: string;
   color: string;
+  safetyEyes?: SafetyEyesConfig;
   visible: boolean;
   transform: PartTransform;
   geometry: PartGeometryData;

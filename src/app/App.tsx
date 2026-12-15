@@ -11,8 +11,10 @@ import {
   reorderPart,
   togglePartVisibility,
   updatePartColor,
+  updatePartSafetyEyes,
   updatePartTransform,
   type PartTransform,
+  type SafetyEyesConfig,
 } from "../modules/parts";
 import type { PatternDocument } from "../modules/pattern-domain";
 import {
@@ -22,6 +24,7 @@ import {
   touchProject,
   updateProjectDefaultColor,
   updateProjectMetadata,
+  updateProjectSafetyEyes,
   WorkspaceView,
   type ConstructionMode,
   type CreateProjectInput,
@@ -441,10 +444,31 @@ export function App({ repository }: AppProps) {
     [commitActiveProjectUpdate],
   );
 
+  /** Memperbarui konfigurasi Mata Amigurumi (Safety Eyes) pada satu part. */
+  const handleUpdatePartSafetyEyes = useCallback(
+    (partId: string, nextEyes: SafetyEyesConfig) => {
+      commitActiveProjectUpdate((current) =>
+        touchProject({
+          ...current,
+          parts: updatePartSafetyEyes(current.parts, partId, nextEyes),
+        }),
+      );
+    },
+    [commitActiveProjectUpdate],
+  );
+
   /** Mengubah warna benang pada mode Continuous tanpa mengubah data pola (FR-10). */
   const handleUpdateContinuousColor = useCallback(
     (nextColor: string) => {
       commitActiveProjectUpdate((current) => updateProjectDefaultColor(current, nextColor));
+    },
+    [commitActiveProjectUpdate],
+  );
+
+  /** Memperbarui konfigurasi Mata Amigurumi (Safety Eyes) pada mode Continuous. */
+  const handleUpdateContinuousSafetyEyes = useCallback(
+    (nextEyes: SafetyEyesConfig) => {
+      commitActiveProjectUpdate((current) => updateProjectSafetyEyes(current, nextEyes));
     },
     [commitActiveProjectUpdate],
   );
@@ -528,7 +552,9 @@ export function App({ repository }: AppProps) {
         onRemovePart={handleRemovePart}
         onUpdatePartTransform={handleUpdatePartTransform}
         onUpdatePartColor={handleUpdatePartColor}
+        onUpdatePartSafetyEyes={handleUpdatePartSafetyEyes}
         onUpdateContinuousColor={handleUpdateContinuousColor}
+        onUpdateContinuousSafetyEyes={handleUpdateContinuousSafetyEyes}
         onUpdateActivePattern={handleUpdateActivePattern}
       />
     );

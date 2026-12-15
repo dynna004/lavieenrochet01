@@ -5,12 +5,12 @@
  * - Kanan (0.95fr, min 380px, scroll internal): Pattern Editor (Puzzle & Text).
  */
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { buildSceneAssembly } from "../geometry";
-import { PartListPanel, type PartTransform } from "../parts";
+import { buildSceneAssembly, suggestDefaultEyeRound } from "../geometry";
+import { PartListPanel, type PartTransform, type SafetyEyesConfig } from "../parts";
 import { createEmptyPatternDocument, type PatternDocument } from "../pattern-domain";
 import { typeScriptPatternEngine, type RoundValidationMetrics } from "../pattern-validator";
 import { PuzzleEditor } from "../puzzle-editor";
-import { ScenePreviewPanel, YarnColorControls } from "../scene";
+import { SafetyEyesControls, ScenePreviewPanel, YarnColorControls } from "../scene";
 import { usePatternSync } from "../sync";
 import { TextEditorPanel } from "../text-editor";
 import type { ConstructionMode, Project } from "./types";
@@ -53,7 +53,9 @@ interface WorkspaceViewProps {
   onRemovePart: (partId: string) => void;
   onUpdatePartTransform: (partId: string, nextTransform: PartTransform) => void;
   onUpdatePartColor: (partId: string, nextColor: string) => void;
+  onUpdatePartSafetyEyes: (partId: string, nextEyes: SafetyEyesConfig) => void;
   onUpdateContinuousColor: (nextColor: string) => void;
+  onUpdateContinuousSafetyEyes: (nextEyes: SafetyEyesConfig) => void;
   onUpdateActivePattern: (nextPattern: PatternDocument) => void;
 }
 
@@ -127,7 +129,9 @@ export function WorkspaceView({
   onRemovePart,
   onUpdatePartTransform,
   onUpdatePartColor,
+  onUpdatePartSafetyEyes,
   onUpdateContinuousColor,
+  onUpdateContinuousSafetyEyes,
   onUpdateActivePattern,
 }: WorkspaceViewProps) {
   const [editorMode, setEditorMode] = useState<EditorMode>("puzzle");
@@ -172,6 +176,27 @@ export function WorkspaceView({
   );
 
   const sceneAssembly = useMemo(() => buildSceneAssembly(project), [project]);
+
+  const activeScenePart = useMemo(() => {
+    if (project.constructionMode === "continuous") {
+      return sceneAssembly.parts[0] ?? null;
+    }
+    return sceneAssembly.parts.find((item) => item.id === activePart?.id) ?? null;
+  }, [activePart?.id, project.constructionMode, sceneAssembly.parts]);
+
+  const availableEyeRounds = useMemo(() => {
+    if (!activeScenePart) {
+      return [];
+    }
+    return activeScenePart.geometry.rings
+      .filter((ring) => !ring.isChainOnly)
+      .map((ring) => ring.roundNumber);
+  }, [activeScenePart]);
+
+  const suggestedEyeRound = useMemo(
+    () => (activeScenePart ? suggestDefaultEyeRound(activeScenePart.geometry) : 1),
+    [activeScenePart],
+  );
 
   const roundMetricsMap = useMemo(() => {
     const map = new Map<string, RoundValidationMetrics>();
@@ -504,6 +529,32 @@ export function WorkspaceView({
               </p>
             )}
           </section>
+
+          {/* Panel Mata Amigurumi (Safety Eyes 3D) */}
+          {hasActiveTarget && (
+            <section
+              aria-label="Safety eyes controls"
+              className="rounded-xl border border-stone-200 bg-white p-3.5 shadow-2xs"
+            >
+              {project.constructionMode === "continuous" ? (
+                <SafetyEyesControls
+                  targetLabel="Continuous Pattern"
+                  config={project.appearance.safetyEyes}
+                  availableRounds={availableEyeRounds}
+                  suggestedRound={suggestedEyeRound}
+                  onChange={onUpdateContinuousSafetyEyes}
+                />
+              ) : activePart ? (
+                <SafetyEyesControls
+                  targetLabel={activePart.name}
+                  config={activePart.appearance.safetyEyes}
+                  availableRounds={availableEyeRounds}
+                  suggestedRound={suggestedEyeRound}
+                  onChange={(nextEyes) => onUpdatePartSafetyEyes(activePart.id, nextEyes)}
+                />
+              ) : null}
+            </section>
+          )}
 
           {/* Panel Transform Part untuk perakitan multi-part (FR-09 / T-09) */}
           {activePart && (

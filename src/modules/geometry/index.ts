@@ -8,6 +8,12 @@ export {
   STITCH_HEIGHT_MULTIPLIER,
 } from "./patternToGeometry";
 export {
+  computeSafetyEyePlacements,
+  safetyEyeMmToRadius,
+  suggestDefaultEyeRound,
+  type SafetyEyePlacement,
+} from "./safetyEyes";
+export {
   generateStitchInstances,
   MAX_STITCH_INSTANCES_PER_PART,
   sliceLathePointsByRounds,

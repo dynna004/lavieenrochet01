@@ -3,7 +3,13 @@
  * Berfungsi sebagai "penjaga gerbang" agar data lama (schemaVersion 0) otomatis diperbarui,
  * sementara data rusak atau versi masa depan ditolak secara aman dengan panduan pemulihan.
  */
-import { DEFAULT_PART_COLORS, type AmigurumiPart, type Vector3Tuple } from "../parts";
+import {
+  DEFAULT_PART_COLORS,
+  DEFAULT_SAFETY_EYES,
+  type AmigurumiPart,
+  type SafetyEyesConfig,
+  type Vector3Tuple,
+} from "../parts";
 import { createEmptyPatternDocument, type PatternDocument } from "../pattern-domain";
 import { CURRENT_SCHEMA_VERSION, type ConstructionMode, type Project } from "../projects";
 import { StorageError } from "./types";
@@ -22,6 +28,47 @@ function isVector3Tuple(value: unknown): value is Vector3Tuple {
 
 function isConstructionMode(value: unknown): value is ConstructionMode {
   return value === "part-based" || value === "continuous";
+}
+
+/** Memvalidasi konfigurasi opsional Safety Eyes dari penyimpanan lokal secara aman. */
+function validateSafetyEyes(value: unknown): SafetyEyesConfig | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const enabled = typeof value.enabled === "boolean" ? value.enabled : DEFAULT_SAFETY_EYES.enabled;
+  const roundNumber =
+    typeof value.roundNumber === "number" &&
+    Number.isFinite(value.roundNumber) &&
+    value.roundNumber >= 1
+      ? Number(value.roundNumber.toFixed(2))
+      : DEFAULT_SAFETY_EYES.roundNumber;
+  const stitchSpacing =
+    typeof value.stitchSpacing === "number" &&
+    Number.isFinite(value.stitchSpacing) &&
+    value.stitchSpacing >= 1
+      ? Math.min(24, Math.max(1, value.stitchSpacing))
+      : DEFAULT_SAFETY_EYES.stitchSpacing;
+  const sizeMm =
+    typeof value.sizeMm === "number" && Number.isFinite(value.sizeMm) && value.sizeMm >= 4
+      ? Math.min(20, Math.max(4, value.sizeMm))
+      : DEFAULT_SAFETY_EYES.sizeMm;
+  const color =
+    typeof value.color === "string" && value.color.trim().length > 0
+      ? value.color.trim()
+      : DEFAULT_SAFETY_EYES.color;
+  const facingAngleDeg =
+    typeof value.facingAngleDeg === "number" && Number.isFinite(value.facingAngleDeg)
+      ? Math.min(180, Math.max(-180, value.facingAngleDeg))
+      : DEFAULT_SAFETY_EYES.facingAngleDeg;
+
+  return {
+    enabled,
+    roundNumber,
+    stitchSpacing,
+    sizeMm,
+    color,
+    facingAngleDeg,
+  };
 }
 
 function validatePatternDocument(value: unknown): PatternDocument {
@@ -105,6 +152,7 @@ function validatePart(value: unknown, fallbackOrder: number): AmigurumiPart {
     appearanceRecord && typeof appearanceRecord.color === "string" && appearanceRecord.color.trim()
       ? appearanceRecord.color
       : DEFAULT_PART_COLORS[fallbackOrder % DEFAULT_PART_COLORS.length];
+  const safetyEyes = appearanceRecord ? validateSafetyEyes(appearanceRecord.safetyEyes) : undefined;
 
   const order =
     typeof value.order === "number" && Number.isInteger(value.order) && value.order >= 0
@@ -118,7 +166,10 @@ function validatePart(value: unknown, fallbackOrder: number): AmigurumiPart {
     name: value.name.trim(),
     pattern,
     transform: { position, rotation, scale },
-    appearance: { color },
+    appearance: {
+      color,
+      ...(safetyEyes ? { safetyEyes } : {}),
+    },
     order,
     visible,
   };
@@ -205,6 +256,9 @@ export function migrateProjectRecord(raw: unknown): Project {
     appearanceRecord.defaultColor.trim().length > 0
       ? appearanceRecord.defaultColor
       : DEFAULT_PART_COLORS[0];
+  const projectSafetyEyes = appearanceRecord
+    ? validateSafetyEyes(appearanceRecord.safetyEyes)
+    : undefined;
 
   const fallbackIso = new Date().toISOString();
   const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : fallbackIso;
@@ -222,6 +276,7 @@ export function migrateProjectRecord(raw: unknown): Project {
     continuousPattern,
     appearance: {
       defaultColor,
+      ...(projectSafetyEyes ? { safetyEyes: projectSafetyEyes } : {}),
     },
     schemaVersion: CURRENT_SCHEMA_VERSION,
     createdAt,

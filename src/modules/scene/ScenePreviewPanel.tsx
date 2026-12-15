@@ -209,8 +209,11 @@ export function ScenePreviewPanel({
                       {part.name}
                     </span>
                     <span className="font-mono text-[11px] text-stone-600">
-                      {part.geometry.shapeClassification} · pos({part.transform.position.join(", ")}
-                      )
+                      {part.geometry.shapeClassification}
+                      {part.safetyEyes?.enabled
+                        ? ` · eyes(${part.safetyEyes.sizeMm}mm @R${part.safetyEyes.roundNumber})`
+                        : ""}
+                      {" · "}pos({part.transform.position.join(", ")})
                     </span>
                   </li>
                 ))}

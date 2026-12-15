@@ -14,11 +14,13 @@ import { Canvas } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, type ComponentRef } from "react";
 import * as THREE from "three";
 import {
+  computeSafetyEyePlacements,
   generateStitchInstances,
   interpolateRingCenterOffset,
   interpolateRingOvalScale,
   sliceLathePointsByRounds,
   type CrossSectionRing,
+  type SafetyEyePlacement,
   type ScenePartRenderItem,
 } from "../geometry";
 import { getProceduralYarnBumpTexture } from "./yarnTexture";
@@ -287,6 +289,44 @@ interface AmigurumiPartMeshProps {
 }
 
 /**
+ * Merender 1 buah Mata Amigurumi (Safety Eye) mengilap lengkap dengan 2 titik pantulan cahaya
+ * putih khas mata boneka kawaii agar ekspresi wajah tampak hidup dari segala sudut kamera.
+ */
+function SafetyEyeMesh({ eye }: { eye: SafetyEyePlacement }) {
+  const orientation = useMemo(() => {
+    const forward = new THREE.Vector3(0, 0, 1);
+    const targetNormal = new THREE.Vector3(eye.normal[0], eye.normal[1], eye.normal[2]).normalize();
+    return new THREE.Quaternion().setFromUnitVectors(forward, targetNormal);
+  }, [eye.normal]);
+
+  return (
+    <group position={eye.position} quaternion={orientation}>
+      {/* Kubah utama mata safety eye berbahan plastik mengilap */}
+      <mesh castShadow receiveShadow>
+        <sphereGeometry args={[eye.radius, 24, 18]} />
+        <meshPhysicalMaterial
+          color={eye.color}
+          roughness={0.07}
+          metalness={0.06}
+          clearcoat={1}
+          clearcoatRoughness={0.05}
+        />
+      </mesh>
+      {/* Titik kilau putih utama (kiri atas) */}
+      <mesh position={[-eye.radius * 0.28, eye.radius * 0.28, eye.radius * 0.85]}>
+        <sphereGeometry args={[eye.radius * 0.22, 12, 10]} />
+        <meshBasicMaterial color="#ffffff" />
+      </mesh>
+      {/* Titik kilau putih sekunder kecil (kanan bawah) */}
+      <mesh position={[eye.radius * 0.24, -eye.radius * 0.2, eye.radius * 0.9]}>
+        <sphereGeometry args={[eye.radius * 0.1, 10, 8]} />
+        <meshBasicMaterial color="#ffffff" />
+      </mesh>
+    </group>
+  );
+}
+
+/**
  * Merender satu bagian amigurumi dalam mode "stitches" (V-stitch instanced + stuffing core)
  * atau mode "smooth" (LatheGeometry halus bertekstur serat benang).
  */
@@ -473,6 +513,11 @@ function AmigurumiPartMesh({
     return generateStitchInstances(part.geometry, maxVisibleRounds);
   }, [part.geometry, maxVisibleRounds, renderMode]);
 
+  const safetyEyePlacements = useMemo(
+    () => computeSafetyEyePlacements(part.geometry, part.safetyEyes, maxVisibleRounds),
+    [part.geometry, part.safetyEyes, maxVisibleRounds],
+  );
+
   // Isi matriks posisi/rotasi/skala & warna per-round (mendukung belang / stripes) ke InstancedMesh
   useLayoutEffect(() => {
     const mesh = instancedRef.current;
@@ -561,6 +606,11 @@ function AmigurumiPartMesh({
           />
         </instancedMesh>
       )}
+
+      {/* Sepasang Mata Amigurumi (Safety Eyes) yang menempel otomatis mengikuti permukaan part */}
+      {safetyEyePlacements.map((eye) => (
+        <SafetyEyeMesh key={`${part.id}-eye-${eye.side}`} eye={eye} />
+      ))}
     </group>
   );
 }

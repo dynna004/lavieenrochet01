@@ -3,7 +3,7 @@
  * dan mengganti mode konstruksi tanpa menghilangkan data pola yang sudah dibuat.
  */
 import { createId } from "../../shared";
-import { createPart, DEFAULT_PART_COLORS } from "../parts";
+import { createPart, DEFAULT_PART_COLORS, type SafetyEyesConfig } from "../parts";
 import { createEmptyPatternDocument } from "../pattern-domain";
 import {
   CURRENT_SCHEMA_VERSION,
@@ -97,6 +97,20 @@ export function updateProjectDefaultColor(project: Project, color: string): Proj
     appearance: {
       ...project.appearance,
       defaultColor: trimmed,
+    },
+  });
+}
+
+/**
+ * Memperbarui konfigurasi mata amigurumi (Safety Eyes) untuk mode Continuous
+ * tanpa mengubah data pola crochet.
+ */
+export function updateProjectSafetyEyes(project: Project, safetyEyes: SafetyEyesConfig): Project {
+  return touchProject({
+    ...project,
+    appearance: {
+      ...project.appearance,
+      safetyEyes: { ...safetyEyes },
     },
   });
 }

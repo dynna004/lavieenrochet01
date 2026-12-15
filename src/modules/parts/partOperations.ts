@@ -4,7 +4,12 @@
  */
 import { createId } from "../../shared";
 import { createEmptyPatternDocument, type PatternNode } from "../pattern-domain";
-import { DEFAULT_PART_COLORS, type AmigurumiPart, type PartTransform } from "./types";
+import {
+  DEFAULT_PART_COLORS,
+  type AmigurumiPart,
+  type PartTransform,
+  type SafetyEyesConfig,
+} from "./types";
 
 /** Menyalin pohon PatternNode secara rekursif dengan ID baru agar part duplikat independen. */
 function clonePatternNodesWithFreshIds(nodes: PatternNode[]): PatternNode[] {
@@ -177,6 +182,27 @@ export function updatePartColor(
 }
 
 /**
+ * Memperbarui konfigurasi mata amigurumi (Safety Eyes) pada satu part tanpa mengubah polanya.
+ */
+export function updatePartSafetyEyes(
+  parts: AmigurumiPart[],
+  partId: string,
+  safetyEyes: SafetyEyesConfig,
+): AmigurumiPart[] {
+  return parts.map((part) =>
+    part.id === partId
+      ? {
+          ...part,
+          appearance: {
+            ...part.appearance,
+            safetyEyes: { ...safetyEyes },
+          },
+        }
+      : part,
+  );
+}
+
+/**
  * Mengubah status visibilitas (`visible`) satu part untuk menampilkan/menyembunyikannya di 3D Preview.
  */
 export function togglePartVisibility(parts: AmigurumiPart[], partId: string): AmigurumiPart[] {
@@ -218,7 +244,10 @@ export function duplicatePart(
       rotation: [...source.transform.rotation],
       scale: [...source.transform.scale],
     },
-    appearance: { ...source.appearance },
+    appearance: {
+      ...source.appearance,
+      safetyEyes: source.appearance.safetyEyes ? { ...source.appearance.safetyEyes } : undefined,
+    },
     order: sourceIndex + 1,
     visible: source.visible,
   };

@@ -217,4 +217,44 @@ describe("3D Preview & Part Assembly (T-08, T-09)", () => {
 
     await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
   });
+
+  it("attaches amigurumi safety eyes to a part, nudges vertical position, updates size, and persists across reload", async () => {
+    const { factory, dbName, unmount } = await createAndOpenProject("safety-eyes-db", "Cute Bunny");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    const textarea = screen.getByLabelText("Crochet pattern text editor");
+    fireEvent.change(textarea, {
+      target: {
+        value: ["Round 1: MR 6 SC (6)", "Round 2: INC x6 (12)", "Round 3: 12 SC (12)"].join("\n"),
+      },
+    });
+    fireEvent.blur(textarea);
+    expect(screen.getByLabelText("3D preview status")).toHaveTextContent("Ready");
+
+    // Enable safety eyes on Head (default suggested round for 3 rounds is R2)
+    const toggleBtn = screen.getByRole("button", { name: "Toggle safety eyes for Head" });
+    expect(toggleBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/eyes\(10mm @R2\)/)).toBeInTheDocument();
+
+    // Change size to 12mm and nudge vertical position UP by +0.5 round -> R2.5 (between R2 and R3)
+    fireEvent.click(screen.getByRole("button", { name: "12" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move Head eyes up" }));
+    expect(screen.getByText(/eyes\(12mm @R2\.5\)/)).toBeInTheDocument();
+
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+
+    // Reload from IndexedDB and verify safety eyes fractional round & size persisted
+    unmount();
+    const reloadedRepo = new IndexedDbProjectRepository({ dbName, indexedDbFactory: factory });
+    render(<App repository={reloadedRepo} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(screen.getByText(/eyes\(12mm @R2\.5\)/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Toggle safety eyes for Head" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
 });

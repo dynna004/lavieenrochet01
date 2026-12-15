@@ -30,6 +30,7 @@ export function buildSceneAssembly(
       id: "continuous",
       name: "Continuous Pattern",
       color: project.appearance.defaultColor,
+      safetyEyes: project.appearance.safetyEyes,
       visible: true,
       transform: {
         position: [0, 0, 0],
@@ -60,6 +61,7 @@ export function buildSceneAssembly(
       id: part.id,
       name: part.name,
       color: part.appearance.color,
+      safetyEyes: part.appearance.safetyEyes,
       visible: part.visible,
       transform: part.transform,
       geometry,

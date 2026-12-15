@@ -5,6 +5,7 @@ export {
   touchProject,
   updateProjectDefaultColor,
   updateProjectMetadata,
+  updateProjectSafetyEyes,
 } from "./projectOperations";
 export {
   CURRENT_SCHEMA_VERSION,

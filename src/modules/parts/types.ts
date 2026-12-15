@@ -8,8 +8,37 @@ export interface PartTransform {
   scale: Vector3Tuple;
 }
 
+/**
+ * Konfigurasi sepasang mata amigurumi (Safety Eyes) yang menempel otomatis di permukaan 3D part.
+ * Disimpan di `appearance` agar terpisah dari pola rajutan (`PatternDocument`) dan otomatis
+ * tersimpan ke IndexedDB serta ikut mendukung Undo/Redo.
+ */
+export interface SafetyEyesConfig {
+  enabled: boolean;
+  /** Nomor round/row tempat mata dipasang (1-based). */
+  roundNumber: number;
+  /** Jarak antar kedua mata dalam satuan jumlah stitch (mis. 4–8 stitch terpisah). */
+  stitchSpacing: number;
+  /** Diameter mata safety eyes dalam milimeter (6, 8, 10, 12, 14 mm). */
+  sizeMm: number;
+  /** Warna dasar bola mata (default hitam mengilap "#141414"). */
+  color: string;
+  /** Arah menghadap wajah pada sumbu Y dalam derajat (0° = menghadap kamera depan +Z). */
+  facingAngleDeg: number;
+}
+
+export const DEFAULT_SAFETY_EYES: SafetyEyesConfig = {
+  enabled: false,
+  roundNumber: 5,
+  stitchSpacing: 5,
+  sizeMm: 10,
+  color: "#141414",
+  facingAngleDeg: 0,
+};
+
 export interface PartAppearance {
   color: string;
+  safetyEyes?: SafetyEyesConfig;
 }
 
 export interface AmigurumiPart {
