@@ -2,7 +2,7 @@ import { addPart, updatePartTransform } from "../parts";
 import { parsePatternText } from "../pattern-parser";
 import { createProject } from "../projects";
 import { buildSceneAssembly } from "./buildSceneAssembly";
-import { generateGeometryFromPattern } from "./patternToGeometry";
+import { generateGeometryFromPattern, interpolateRingCenterOffset } from "./patternToGeometry";
 
 function parseValid(text: string) {
   const result = parsePatternText(text);
@@ -272,5 +272,59 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
       parseValid("Round 1: MR 6 DC (6)\nRound 2: 6 DC INC (12)\nRound 3: (DC, DC INC) x6 (18)"),
     );
     expect(dcSixInc.height).toBeGreaterThan(scSixInc.height * 1.7);
+  });
+
+  it("bulges toward clustered INC (4 INC, 26 SC), bends toward opposite DEC, and keeps symmetric patterns centered", () => {
+    // Symmetric sphere stays strictly centered (zero centerOffset and leanSlope)
+    const symmetric = generateGeometryFromPattern(
+      parseValid(
+        [
+          "Round 1: MR 6 SC (6)",
+          "Round 2: INC x6 (12)",
+          "Round 3: (SC, INC) x6 (18)",
+          "Round 4: 18 SC (18)",
+          "Round 5: (SC, DEC) x6 (12)",
+        ].join("\n"),
+      ),
+    );
+    for (const ring of symmetric.rings) {
+      expect(ring.centerOffset).toEqual([0, 0]);
+      expect(ring.leanSlope).toEqual([0, 0]);
+    }
+
+    // Clustered 4 INC at start of Round 2 (angles ~0..75 deg -> +X, +Z) shifts center outward toward INC side
+    const belly = generateGeometryFromPattern(
+      parseValid(
+        ["Round 1: 30 SC (30)", "Round 2: 4 INC, 26 SC (34)", "Round 3: 34 SC (34)"].join("\n"),
+      ),
+    );
+    const [r2Cx, r2Cz] = belly.rings[1].centerOffset ?? [0, 0];
+    expect(r2Cx).toBeGreaterThan(0.03);
+    expect(r2Cz).toBeGreaterThan(0.02);
+
+    // interpolateRingCenterOffset smoothly interpolates midway between Round 1 and Round 2
+    const midY = (belly.rings[0].y + belly.rings[1].y) / 2;
+    const [midCx, midCz] = interpolateRingCenterOffset(belly.rings, midY);
+    expect(midCx).toBeCloseTo(r2Cx / 2, 3);
+    expect(midCz).toBeCloseTo(r2Cz / 2, 3);
+
+    // Opposite INC (+X/+Z) and DEC (-X/-Z) bend upper rounds smoothly toward the DEC side
+    const bentArm = generateGeometryFromPattern(
+      parseValid(
+        [
+          "Round 1: 12 SC (12)",
+          "Round 2: 12 SC (12)",
+          "Round 3: 3 INC, 3 SC, 3 DEC, 3 SC (12)",
+          "Round 4: 3 INC, 3 SC, 3 DEC, 3 SC (12)",
+          "Round 5: 12 SC (12)",
+          "Round 6: 12 SC (12)",
+          "Round 7: 12 SC (12)",
+        ].join("\n"),
+      ),
+    );
+    const [tipCx, tipCz] = bentArm.rings[6].centerOffset ?? [0, 0];
+    // Tip leans toward the DEC side (negative X / negative Z)
+    expect(tipCx).toBeLessThan(-0.08);
+    expect(tipCz).toBeLessThan(-0.08);
   });
 });

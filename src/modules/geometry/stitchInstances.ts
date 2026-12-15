@@ -104,41 +104,115 @@ export function sliceLathePointsByRounds(
 }
 
 /**
- * Menghitung sudut kemiringan permukaan (`tiltX`) pada round ke-`rIdx`.
- * Bernilai POSITIF saat round melebar (membuka mangkok ke atas) dan NEGATIF saat menyempit (DEC).
+ * Menghitung delta lokal (radius, y, dan pergeseran pusat X/Z) di sekitar round ke-`rIdx`.
  */
-function computeOutwardTiltX(rings: CrossSectionRing[], rIdx: number): number {
+function computeRingSegmentDeltas(
+  rings: CrossSectionRing[],
+  rIdx: number,
+): { dr: number; dy: number; dcx: number; dcz: number } {
   if (rings.length < 2) {
-    return 0;
+    return { dr: 0, dy: 0, dcx: 0, dcz: 0 };
   }
 
   const current = rings[rIdx];
-  // Gunakan segmen masuk (dari round sebelumnya) sebagai penentu utama kemiringan sambungan,
-  // lalu haluskan dengan segmen keluar jika bukan round terakhir.
-  let dr = 0;
-  let dy = 0;
+  const [currCx, currCz] = current.centerOffset ?? [0, 0];
 
   if (rIdx === 0) {
-    dr = rings[1].radius - current.radius;
-    dy = rings[1].y - current.y;
-  } else if (rIdx === rings.length - 1) {
-    dr = current.radius - rings[rIdx - 1].radius;
-    dy = current.y - rings[rIdx - 1].y;
-  } else {
-    dr = rings[rIdx + 1].radius - rings[rIdx - 1].radius;
-    dy = rings[rIdx + 1].y - rings[rIdx - 1].y;
+    const next = rings[1];
+    const [nextCx, nextCz] = next.centerOffset ?? [0, 0];
+    return {
+      dr: next.radius - current.radius,
+      dy: next.y - current.y,
+      dcx: nextCx - currCx,
+      dcz: nextCz - currCz,
+    };
   }
 
-  if (dy <= 0.0001) {
-    return 0;
+  if (rIdx === rings.length - 1) {
+    const prev = rings[rIdx - 1];
+    const [prevCx, prevCz] = prev.centerOffset ?? [0, 0];
+    return {
+      dr: current.radius - prev.radius,
+      dy: current.y - prev.y,
+      dcx: currCx - prevCx,
+      dcz: currCz - prevCz,
+    };
   }
 
-  // +dr menghasilkan tiltX > 0:
-  // - Pada lingkaran datar (dr besar, dy sangat kecil), tiltX mendekati +PI/2 agar tusukan
-  //   terhampar RATA mendatar mengikuti cakram crochet (tidak mencuat seperti kerucut/sisik).
-  // - Pada dinding tegak (dr = 0), tiltX = 0 (berdiri tegak).
-  // - Pada penurunan DEC (dr < 0), tiltX < 0 (melengkung lembut menutup ke dalam).
-  return Math.atan2(dr, dy) * 0.94;
+  const prev = rings[rIdx - 1];
+  const next = rings[rIdx + 1];
+  const [prevCx, prevCz] = prev.centerOffset ?? [0, 0];
+  const [nextCx, nextCz] = next.centerOffset ?? [0, 0];
+  return {
+    dr: next.radius - prev.radius,
+    dy: next.y - prev.y,
+    dcx: nextCx - prevCx,
+    dcz: nextCz - prevCz,
+  };
+}
+
+/**
+ * Menghitung jarak sudut terpendek bertanda dalam rentang `[-PI, +PI]` dari `from` menuju `to`.
+ * Mencegah lonjakan 180°/360° saat sudut melintasi batas `0 / 2*PI`.
+ */
+function shortestAngleDelta(from: number, to: number): number {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
+/**
+ * Menghitung jarak 3D lokal antara posisi permukaan di round sebelumnya (`prevRing`)
+ * dan round sekarang (`ring`) pada sudut `angle` yang sama, sehingga sisi yang melengkung
+ * tajam (seperti sisi DEC atau sisi luar tekukan) menjembatani celah tanpa ruang kosong.
+ */
+function computeLocalSurfaceStep(
+  prevRing: CrossSectionRing | undefined,
+  ring: CrossSectionRing,
+  angle: number,
+  fallbackStep: number,
+): { step3D: number; localDr: number } {
+  if (!prevRing) {
+    return { step3D: fallbackStep, localDr: 0 };
+  }
+
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+  const [prevCx, prevCz] = prevRing.centerOffset ?? [0, 0];
+  const [currCx, currCz] = ring.centerOffset ?? [0, 0];
+
+  const dx = currCx - prevCx + (ring.radius - prevRing.radius) * cosA;
+  const dy = ring.y - prevRing.y;
+  const dz = currCz - prevCz + (ring.radius - prevRing.radius) * sinA;
+  const localDr =
+    ring.radius - prevRing.radius + (currCx - prevCx) * cosA + (currCz - prevCz) * sinA;
+
+  return {
+    step3D: Math.hypot(dx, dy, dz),
+    localDr,
+  };
+}
+
+/**
+ * Menghitung kemiringan lokal permukaan (`tiltX` radial dan `leanFanZ` tangensial) pada sudut `angle`.
+ * Pada pola simetris (`dcx = dcz = 0`), hasilnya seragam di seluruh keliling.
+ * Pada pola asimetris (mis. `4 INC, 26 SC`), sisi INC lebih membuka keluar sedangkan sisi SC tetap lebih tegak.
+ */
+function computeDirectionalTilt(
+  deltas: { dr: number; dy: number; dcx: number; dcz: number },
+  angle: number,
+): { tiltX: number; leanFanZ: number } {
+  if (deltas.dy <= 0.0001) {
+    return { tiltX: 0, leanFanZ: 0 };
+  }
+
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+  const localDr = deltas.dr + deltas.dcx * cosA + deltas.dcz * sinA;
+  const localDt = -deltas.dcx * sinA + deltas.dcz * cosA;
+
+  return {
+    tiltX: Math.atan2(localDr, deltas.dy) * 0.94,
+    leanFanZ: Math.atan2(localDt, deltas.dy) * 0.72,
+  };
 }
 
 /**
@@ -163,8 +237,10 @@ export function generateStitchInstances(
 
   for (let rIdx = 0; rIdx < rings.length; rIdx += 1) {
     const ring = rings[rIdx];
+    const prevRing = rIdx > 0 ? rings[rIdx - 1] : undefined;
     const count = Math.max(1, ring.stitchCount);
-    const tiltX = computeOutwardTiltX(rings, rIdx);
+    const segmentDeltas = computeRingSegmentDeltas(rings, rIdx);
+    const [centerX, centerZ] = ring.centerOffset ?? [0, 0];
 
     const circumference = Math.max(2 * Math.PI * ring.radius, 0.2);
     const arcPerStitch = circumference / count;
@@ -172,15 +248,17 @@ export function generateStitchInstances(
 
     const ringAvgMultiplier = Math.max(ring.averageHeightMultiplier ?? 1.0, 0.01);
     const currEffectiveHeight = ring.effectiveStitchHeight ?? DEFAULT_BASE_STITCH_HEIGHT;
+    const prevEffectiveHeight = prevRing?.effectiveStitchHeight ?? DEFAULT_BASE_STITCH_HEIGHT;
+    const expectedPairStep = 0.5 * (prevEffectiveHeight + currEffectiveHeight);
     let baseStitchLength = currEffectiveHeight;
-    if (rIdx > 0) {
+    if (prevRing) {
+      const [prevCx, prevCz] = prevRing.centerOffset ?? [0, 0];
       const segmentHypot = Math.hypot(
-        ring.radius - rings[rIdx - 1].radius,
-        ring.y - rings[rIdx - 1].y,
+        ring.radius - prevRing.radius,
+        ring.y - prevRing.y,
+        centerX - prevCx,
+        centerZ - prevCz,
       );
-      const prevEffectiveHeight =
-        rings[rIdx - 1].effectiveStitchHeight ?? DEFAULT_BASE_STITCH_HEIGHT;
-      const expectedPairStep = 0.5 * (prevEffectiveHeight + currEffectiveHeight);
       const compressionRatio = Math.min(
         Math.max(segmentHypot / Math.max(expectedPairStep, 0.001), 0.72),
         1.2,
@@ -214,43 +292,57 @@ export function generateStitchInstances(
 
     for (const op of stitchOperations) {
       const relativeHeight = op.heightMultiplier / ringAvgMultiplier;
-      const stitchLength = baseStitchLength * relativeHeight;
-      const stitchHeightScale = Math.min(
-        Math.max(stitchLength / BASE_V_STITCH_GEOMETRY_HEIGHT, 0.72 * op.heightMultiplier),
-        1.35 * op.heightMultiplier,
-      );
+      const nominalStitchLength = baseStitchLength * relativeHeight;
 
-      // Pada round campuran (mis. SC + HDC + DC), sejajarkan pangkal semua stitch di dasar round
-      // agar stitch lebih tinggi (HDC/DC) menjulang ke atas mengikuti arah permukaan.
-      const halfDelta = (stitchLength - baseStitchLength) * 0.5;
-      const effectiveRadius = Math.max(0, ring.radius + halfDelta * Math.sin(tiltX));
-      const effectiveY = Number((ring.y + halfDelta * Math.cos(tiltX)).toFixed(4));
+      const computeStitchHeightScale = (
+        angle: number,
+      ): {
+        heightScale: number;
+        stitchLength: number;
+        localDr: number;
+      } => {
+        const { step3D, localDr } = computeLocalSurfaceStep(
+          prevRing,
+          ring,
+          angle,
+          nominalStitchLength,
+        );
+        // Jika jarak permukaan 3D lokal lebih besar dari rata-rata round (mis. di sisi DEC curam
+        // atau sisi luar tekukan), panjangkan stitch agar tetap menjembatani round bawah tanpa celah kosong.
+        const localBridgeLength =
+          prevRing && step3D > expectedPairStep * 1.05
+            ? currEffectiveHeight * (step3D / Math.max(expectedPairStep, 0.001)) * relativeHeight
+            : nominalStitchLength;
+        const effectiveLength = Math.max(nominalStitchLength, localBridgeLength);
+        const heightScale = Math.min(
+          Math.max(effectiveLength / BASE_V_STITCH_GEOMETRY_HEIGHT, 0.72 * op.heightMultiplier),
+          1.85 * op.heightMultiplier,
+        );
+        return { heightScale, stitchLength: effectiveLength, localDr };
+      };
 
       if (op.opKind === "increase") {
         // 1 stitch induk di bawah -> 2 stitch anak yang mekar ke kiri & kanan membentuk V melebar
         const parentIdx = parentCursor;
         const uniformLeft = (outCursor / totalOut) * Math.PI * 2 + spiralOffset;
         const uniformRight = ((outCursor + 1) / totalOut) * Math.PI * 2 + spiralOffset;
+        const uniformMid = (uniformLeft + uniformRight) / 2;
 
-        // Jika ada posisi induk dari round sebelumnya, tarik sedikit pangkal keduanya mendekati induk
-        const parentAngle =
-          prevStitchAngles.length > 0
-            ? prevStitchAngles[parentIdx % prevStitchAngles.length]
-            : (uniformLeft + uniformRight) / 2;
+        // Tarik tipis ke arah induk dengan selisih sudut terpendek yang dibatasi (±0.22 slot)
+        // agar INC yang muncul setelah DEC tidak melompat keluar slot dan meninggalkan ruang kosong.
+        let shiftedMid = uniformMid;
+        if (prevStitchAngles.length > 0) {
+          const parentAngle = prevStitchAngles[parentIdx % prevStitchAngles.length];
+          const rawDelta = shortestAngleDelta(uniformMid, parentAngle);
+          const maxShift = stepAngle * 0.22;
+          const clampedDelta = Math.min(Math.max(rawDelta * 0.35, -maxShift), maxShift);
+          shiftedMid = uniformMid + clampedDelta;
+        }
 
-        const pairHalfSpread = stepAngle * 0.42;
-        const leftAngle = parentAngle - pairHalfSpread;
-        const rightAngle = parentAngle + pairHalfSpread;
-
-        // Campurkan sudut induk + distribusi merata agar sekeliling cincin tetap seimbang
-        const finalLeftAngle =
-          prevStitchAngles.length > 0 ? uniformLeft * 0.65 + leftAngle * 0.35 : uniformLeft;
-        const finalRightAngle =
-          prevStitchAngles.length > 0 ? uniformRight * 0.65 + rightAngle * 0.35 : uniformRight;
-
+        const pairHalfSpread = stepAngle * 0.44;
         const pairEntries: Array<{ angle: number; fanZ: number }> = [
-          { angle: finalLeftAngle, fanZ: INC_FAN_RADIANS },
-          { angle: finalRightAngle, fanZ: -INC_FAN_RADIANS },
+          { angle: shiftedMid - pairHalfSpread, fanZ: INC_FAN_RADIANS },
+          { angle: shiftedMid + pairHalfSpread, fanZ: -INC_FAN_RADIANS },
         ];
 
         for (const entry of pairEntries) {
@@ -258,18 +350,23 @@ export function generateStitchInstances(
             return instances;
           }
 
-          const x = Math.cos(entry.angle) * effectiveRadius;
-          const z = Math.sin(entry.angle) * effectiveRadius;
+          const { heightScale, stitchLength } = computeStitchHeightScale(entry.angle);
+          const halfDelta = (stitchLength - baseStitchLength) * 0.5;
+          const { tiltX, leanFanZ } = computeDirectionalTilt(segmentDeltas, entry.angle);
+          const effectiveRadius = Math.max(0, ring.radius + halfDelta * Math.sin(tiltX));
+          const effectiveY = Number((ring.y + halfDelta * Math.cos(tiltX)).toFixed(4));
+          const x = centerX + Math.cos(entry.angle) * effectiveRadius;
+          const z = centerZ + Math.sin(entry.angle) * effectiveRadius;
           currentAngles.push(entry.angle);
 
           instances.push({
             position: [Number(x.toFixed(4)), effectiveY, Number(z.toFixed(4))],
             rotationY: Number((-entry.angle + Math.PI / 2).toFixed(4)),
             tiltX: Number(tiltX.toFixed(4)),
-            fanZ: entry.fanZ,
+            fanZ: Number((entry.fanZ + leanFanZ).toFixed(4)),
             scale: [
               Number((stitchWidthScale * 0.94).toFixed(3)),
-              Number(stitchHeightScale.toFixed(3)),
+              Number(heightScale.toFixed(3)),
               Number(Math.min(stitchWidthScale, 1.12).toFixed(3)),
             ],
             roundIndex: rIdx,
@@ -290,19 +387,32 @@ export function generateStitchInstances(
 
         const parentIdx = parentCursor;
         const angle = (outCursor / totalOut) * Math.PI * 2 + spiralOffset;
-        const x = Math.cos(angle) * effectiveRadius;
-        const z = Math.sin(angle) * effectiveRadius;
+        const { heightScale, stitchLength, localDr } = computeStitchHeightScale(angle);
+        const halfDelta = (stitchLength - baseStitchLength) * 0.5;
+        const { tiltX, leanFanZ } = computeDirectionalTilt(segmentDeltas, angle);
+        // Saat DEC menarik dinding masuk cukup curam, lebarkan sedikit pangkal DEC & geser lembut
+        // menjembatani antara round bawah dan round ini agar tidak tampak celah kosong di sisi DEC.
+        const steepInwardFactor = localDr < -0.05 ? Math.min(1, (-localDr - 0.05) / 0.25) : 0;
+        const decWidthFactor = 1.16 + steepInwardFactor * 0.24;
+        const bridgeOutwardShift = steepInwardFactor * 0.035;
+        const effectiveRadius = Math.max(
+          0,
+          ring.radius + halfDelta * Math.sin(tiltX) + bridgeOutwardShift,
+        );
+        const effectiveY = Number((ring.y + halfDelta * Math.cos(tiltX)).toFixed(4));
+        const x = centerX + Math.cos(angle) * effectiveRadius;
+        const z = centerZ + Math.sin(angle) * effectiveRadius;
         currentAngles.push(angle);
 
         instances.push({
           position: [Number(x.toFixed(4)), effectiveY, Number(z.toFixed(4))],
           rotationY: Number((-angle + Math.PI / 2).toFixed(4)),
           tiltX: Number(tiltX.toFixed(4)),
-          fanZ: 0,
+          fanZ: Number(leanFanZ.toFixed(4)),
           scale: [
-            Number((stitchWidthScale * 1.15).toFixed(3)),
-            Number(stitchHeightScale.toFixed(3)),
-            Number(Math.min(stitchWidthScale * 1.05, 1.18).toFixed(3)),
+            Number((stitchWidthScale * decWidthFactor).toFixed(3)),
+            Number(heightScale.toFixed(3)),
+            Number(Math.min(stitchWidthScale * (1.06 + steepInwardFactor * 0.14), 1.32).toFixed(3)),
           ],
           roundIndex: rIdx,
           opKind: "decrease",
@@ -321,18 +431,23 @@ export function generateStitchInstances(
 
         const parentIdx = parentCursor;
         const angle = (outCursor / totalOut) * Math.PI * 2 + spiralOffset;
-        const x = Math.cos(angle) * effectiveRadius;
-        const z = Math.sin(angle) * effectiveRadius;
+        const { heightScale, stitchLength } = computeStitchHeightScale(angle);
+        const halfDelta = (stitchLength - baseStitchLength) * 0.5;
+        const { tiltX, leanFanZ } = computeDirectionalTilt(segmentDeltas, angle);
+        const effectiveRadius = Math.max(0, ring.radius + halfDelta * Math.sin(tiltX));
+        const effectiveY = Number((ring.y + halfDelta * Math.cos(tiltX)).toFixed(4));
+        const x = centerX + Math.cos(angle) * effectiveRadius;
+        const z = centerZ + Math.sin(angle) * effectiveRadius;
         currentAngles.push(angle);
 
         instances.push({
           position: [Number(x.toFixed(4)), effectiveY, Number(z.toFixed(4))],
           rotationY: Number((-angle + Math.PI / 2).toFixed(4)),
           tiltX: Number(tiltX.toFixed(4)),
-          fanZ: 0,
+          fanZ: Number(leanFanZ.toFixed(4)),
           scale: [
             Number(stitchWidthScale.toFixed(3)),
-            Number(stitchHeightScale.toFixed(3)),
+            Number(heightScale.toFixed(3)),
             Number(Math.min(stitchWidthScale, 1.15).toFixed(3)),
           ],
           roundIndex: rIdx,

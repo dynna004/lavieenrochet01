@@ -48,6 +48,10 @@ export interface CrossSectionRing {
   averageHeightMultiplier?: number;
   /** Tinggi efektif round dalam satuan unit scene (`stitchHeight * averageHeightMultiplier`). */
   effectiveStitchHeight?: number;
+  /** Pergeseran pusat cincin [x, z] akibat distribusi INC/DEC tidak merata (asymmetric shaping). */
+  centerOffset?: [number, number];
+  /** Kemiringan sumbu lokal [leanX, leanZ] yang terbentuk dari ketimpangan INC/DEC. */
+  leanSlope?: [number, number];
   /** Warna benang khusus untuk round ini jika diatur pengguna; kosong berarti ikut warna part. */
   color?: string;
 }

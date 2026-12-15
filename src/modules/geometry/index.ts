@@ -3,6 +3,7 @@ export {
   classifyRingProfile,
   generateGeometryFromPattern,
   getStitchHeightMultiplier,
+  interpolateRingCenterOffset,
   STITCH_HEIGHT_MULTIPLIER,
 } from "./patternToGeometry";
 export {

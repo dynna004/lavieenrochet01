@@ -146,4 +146,74 @@ describe("stitchInstances (3D Yarn Stitch Topology & Open-Bowl Curvature)", () =
     expect(mixedDc.position[1]).toBeGreaterThan(mixedHdc.position[1]);
     expect(mixedHdc.position[1]).toBeGreaterThan(mixedSc.position[1]);
   });
+
+  it("tilts stitches more outward on the clustered INC side than on the opposite SC side", () => {
+    const asymmetric = parsePatternText(
+      ["Round 1: 30 SC (30)", "Round 2: 4 INC, 26 SC (34)"].join("\n"),
+    );
+    expect(asymmetric.ok).toBe(true);
+    if (!asymmetric.ok) return;
+
+    const geom = generateGeometryFromPattern(asymmetric.document);
+    const stitches = generateStitchInstances(geom);
+    const round2 = stitches.filter((s) => s.roundIndex === 1);
+
+    // First stitches are the 4 INC cluster (~angle 0..75 deg); opposite stitches sit around index ~20..24 (~angle 215 deg)
+    const incStitches = round2.filter((s) => s.opKind === "increase");
+    const oppositeScStitches = round2.slice(19, 25);
+
+    const avgIncTilt = incStitches.reduce((sum, s) => sum + s.tiltX, 0) / incStitches.length;
+    const avgOppTilt =
+      oppositeScStitches.reduce((sum, s) => sum + s.tiltX, 0) / oppositeScStitches.length;
+
+    expect(avgIncTilt).toBeGreaterThan(avgOppTilt + 0.15);
+  });
+
+  it("prevents angular gaps when DEC precedes INC in the same round and stretches steep DEC stitches to bridge slopes", () => {
+    // Regression 1: DEC before INC in the same round must never cause INC to jump out of slot
+    const mixedDecInc = parsePatternText(
+      ["Round 1: 18 SC (18)", "Round 2: 3 DEC, 3 SC, 3 INC, 6 SC (18)"].join("\n"),
+    );
+    expect(mixedDecInc.ok).toBe(true);
+    if (!mixedDecInc.ok) return;
+
+    const mixedGeom = generateGeometryFromPattern(mixedDecInc.document);
+    const r2Stitches = generateStitchInstances(mixedGeom).filter((s) => s.roundIndex === 1);
+    const [cx, cz] = mixedGeom.rings[1].centerOffset ?? [0, 0];
+
+    const angles = r2Stitches
+      .map((s) => {
+        const a = Math.atan2(s.position[2] - cz, s.position[0] - cx);
+        return a < 0 ? a + Math.PI * 2 : a;
+      })
+      .sort((a, b) => a - b);
+
+    const nominalStep = (Math.PI * 2) / angles.length;
+    let maxAngularGap = 0;
+    for (let i = 0; i < angles.length; i += 1) {
+      const nextAngle = i === angles.length - 1 ? angles[0] + Math.PI * 2 : angles[i + 1];
+      maxAngularGap = Math.max(maxAngularGap, nextAngle - angles[i]);
+    }
+    expect(maxAngularGap).toBeLessThan(nominalStep * 1.55);
+
+    // Regression 2: Clustered DEC stretches taller & wider than opposite SC to bridge the steeper inward slope
+    const clusteredDec = parsePatternText(
+      ["Round 1: 30 SC (30)", "Round 2: 6 DEC, 18 SC (24)"].join("\n"),
+    );
+    expect(clusteredDec.ok).toBe(true);
+    if (!clusteredDec.ok) return;
+
+    const decGeom = generateGeometryFromPattern(clusteredDec.document);
+    const decRound = generateStitchInstances(decGeom).filter((s) => s.roundIndex === 1);
+    const decStitches = decRound.filter((s) => s.opKind === "decrease");
+    const oppositeSc = decRound.slice(13, 19);
+
+    const avgDecHeight = decStitches.reduce((sum, s) => sum + s.scale[1], 0) / decStitches.length;
+    const avgOppHeight = oppositeSc.reduce((sum, s) => sum + s.scale[1], 0) / oppositeSc.length;
+    const avgDecWidth = decStitches.reduce((sum, s) => sum + s.scale[0], 0) / decStitches.length;
+    const avgOppWidth = oppositeSc.reduce((sum, s) => sum + s.scale[0], 0) / oppositeSc.length;
+
+    expect(avgDecHeight).toBeGreaterThan(avgOppHeight * 1.1);
+    expect(avgDecWidth).toBeGreaterThan(avgOppWidth * 1.2);
+  });
 });

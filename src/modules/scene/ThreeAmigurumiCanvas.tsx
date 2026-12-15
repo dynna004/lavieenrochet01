@@ -15,6 +15,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type ComponentRef } from "
 import * as THREE from "three";
 import {
   generateStitchInstances,
+  interpolateRingCenterOffset,
   sliceLathePointsByRounds,
   type ScenePartRenderItem,
 } from "../geometry";
@@ -127,16 +128,37 @@ function AmigurumiPartMesh({
   );
 
   // Geometri Smooth / Inner Core dengan vertex colors per-round agar motif belang (stripes)
-  // terlihat jelas baik pada mode Smooth maupun pada lapisan isian dakron di balik V-stitch!
+  // terlihat jelas baik pada mode Smooth maupun pada lapisan isian dakron di balik V-stitch,
+  // sekaligus mengikuti pergeseran pusat cincin (asymmetric shaping) saat INC/DEC tidak merata.
   const latheGeometry = useMemo(() => {
     const radiusScale = renderMode === "stitches" ? 0.95 : 1.0;
     const vectors = slicedPoints.map(([r, y]) => new THREE.Vector2(r * radiusScale, y));
     const lathe = new THREE.LatheGeometry(vectors, part.geometry.radialSegments);
-    lathe.computeVertexNormals();
 
     const posAttr = lathe.attributes.position;
+    const rings =
+      maxVisibleRounds !== undefined
+        ? part.geometry.rings.slice(0, Math.max(0, maxVisibleRounds))
+        : part.geometry.rings;
+    const hasAsymmetry = rings.some(
+      (ring) =>
+        ring.centerOffset !== undefined &&
+        (Math.abs(ring.centerOffset[0]) > 0.0001 || Math.abs(ring.centerOffset[1]) > 0.0001),
+    );
+
+    if (hasAsymmetry) {
+      for (let i = 0; i < posAttr.count; i += 1) {
+        const vy = posAttr.getY(i);
+        const [cx, cz] = interpolateRingCenterOffset(rings, vy);
+        posAttr.setX(i, posAttr.getX(i) + cx);
+        posAttr.setZ(i, posAttr.getZ(i) + cz);
+      }
+      posAttr.needsUpdate = true;
+    }
+
+    lathe.computeVertexNormals();
+
     const colors = new Float32Array(posAttr.count * 3);
-    const rings = part.geometry.rings;
     const baseHex = part.color;
     const tempColor = new THREE.Color();
 
@@ -170,7 +192,14 @@ function AmigurumiPartMesh({
 
     lathe.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     return lathe;
-  }, [slicedPoints, part.geometry.radialSegments, part.geometry.rings, part.color, renderMode]);
+  }, [
+    slicedPoints,
+    part.geometry.radialSegments,
+    part.geometry.rings,
+    maxVisibleRounds,
+    part.color,
+    renderMode,
+  ]);
 
   useEffect(() => {
     return () => {

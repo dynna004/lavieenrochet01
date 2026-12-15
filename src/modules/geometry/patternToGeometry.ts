@@ -28,6 +28,10 @@ import type {
 const DEFAULT_STITCH_WIDTH = 0.18;
 const DEFAULT_STITCH_HEIGHT = 0.215;
 const DEFAULT_RADIAL_SEGMENTS = 48;
+/** Ambang noise vektor asimetri agar pola simetris seperti `(SC, INC) x6` selalu tepat 0. */
+const ASYMMETRY_EPSILON = 0.05;
+/** Batas kemiringan sumbu kumulatif agar tekukan tetap halus dan tidak terlipat menembus diri sendiri. */
+const MAX_CUMULATIVE_LEAN_SLOPE = 0.9;
 
 /**
  * Rasio tinggi tiap jenis stitch crochet (US terms) relatif terhadap Single Crochet (`SC = 1.0`):
@@ -159,6 +163,143 @@ function computeRoundAverageHeightMultiplier(ops: ExpandedStitchOperation[]): nu
   }
 
   return totalProduced > 0 ? weightedSum / totalProduced : 1.0;
+}
+
+interface RoundAsymmetryVector {
+  /** Vektor resultan gabungan: `+` mengarah ke sisi INC (lebih panjang/menggembung), `-` ke sisi DEC (lebih pendek/tertarik). */
+  netX: number;
+  netZ: number;
+  netMagnitude: number;
+  /** Vektor khusus INC (mendorong tonjolan/pergeseran ke arah sisi INC). */
+  incX: number;
+  incZ: number;
+  /** Vektor khusus DEC (mendorong tarikan ke dalam pada sisi DEC). */
+  decX: number;
+  decZ: number;
+  totalProduced: number;
+}
+
+/**
+ * Menghitung ketimpangan distribusi sudut `INC` dan `DEC` di dalam satu round.
+ * - Pola simetris (mis. `(SC, INC) x6`, `24 SC`, `DEC x6`) menghasilkan `netMagnitude = 0`.
+ * - Pola menumpuk di satu sisi (mis. `4 INC, 26 SC` atau `3 INC, 3 SC, 3 DEC, 3 SC`)
+ *   menghasilkan vektor arah yang jelas untuk tonjolan lokal & kemiringan sumbu.
+ */
+function computeRoundAsymmetryVector(ops: ExpandedStitchOperation[]): RoundAsymmetryVector {
+  if (ops.length === 0) {
+    return {
+      netX: 0,
+      netZ: 0,
+      netMagnitude: 0,
+      incX: 0,
+      incZ: 0,
+      decX: 0,
+      decZ: 0,
+      totalProduced: 0,
+    };
+  }
+
+  const totalProduced = ops.reduce((sum, op) => sum + (op.opKind === "increase" ? 2 : 1), 0);
+  if (totalProduced <= 0) {
+    return {
+      netX: 0,
+      netZ: 0,
+      netMagnitude: 0,
+      incX: 0,
+      incZ: 0,
+      decX: 0,
+      decZ: 0,
+      totalProduced: 0,
+    };
+  }
+
+  let incX = 0;
+  let incZ = 0;
+  let decX = 0;
+  let decZ = 0;
+  let outCursor = 0;
+
+  for (const op of ops) {
+    if (op.opKind === "increase") {
+      const midAngle = ((outCursor + 0.5) / totalProduced) * Math.PI * 2;
+      incX += Math.cos(midAngle);
+      incZ += Math.sin(midAngle);
+      outCursor += 2;
+    } else if (op.opKind === "decrease") {
+      const angle = (outCursor / totalProduced) * Math.PI * 2;
+      decX += Math.cos(angle);
+      decZ += Math.sin(angle);
+      outCursor += 1;
+    } else {
+      outCursor += 1;
+    }
+  }
+
+  if (Math.hypot(incX, incZ) < ASYMMETRY_EPSILON) {
+    incX = 0;
+    incZ = 0;
+  }
+  if (Math.hypot(decX, decZ) < ASYMMETRY_EPSILON) {
+    decX = 0;
+    decZ = 0;
+  }
+
+  let netX = incX - decX;
+  let netZ = incZ - decZ;
+  let netMagnitude = Math.hypot(netX, netZ);
+  if (netMagnitude < ASYMMETRY_EPSILON) {
+    netX = 0;
+    netZ = 0;
+    netMagnitude = 0;
+  }
+
+  return {
+    netX,
+    netZ,
+    netMagnitude,
+    incX,
+    incZ,
+    decX,
+    decZ,
+    totalProduced,
+  };
+}
+
+/**
+ * Menginterpolasi pergeseran pusat `[x, z]` pada ketinggian `y` tertentu di antara cincin-cincin round.
+ * Dipakai oleh lapisan 3D (`ThreeAmigurumiCanvas`) untuk membengkokkan/menggembungkan mesh secara halus.
+ */
+export function interpolateRingCenterOffset(
+  rings: CrossSectionRing[],
+  y: number,
+): [number, number] {
+  if (rings.length === 0) {
+    return [0, 0];
+  }
+
+  const first = rings[0];
+  if (rings.length === 1 || y <= first.y) {
+    return first.centerOffset ?? [0, 0];
+  }
+
+  const last = rings[rings.length - 1];
+  if (y >= last.y) {
+    return last.centerOffset ?? [0, 0];
+  }
+
+  for (let i = 0; i < rings.length - 1; i += 1) {
+    const a = rings[i];
+    const b = rings[i + 1];
+    if (y >= a.y && y <= b.y) {
+      const span = b.y - a.y;
+      const t = span > 0.0001 ? (y - a.y) / span : 0;
+      const [ax, az] = a.centerOffset ?? [0, 0];
+      const [bx, bz] = b.centerOffset ?? [0, 0];
+      return [ax + (bx - ax) * t, az + (bz - az) * t];
+    }
+  }
+
+  return last.centerOffset ?? [0, 0];
 }
 
 /**
@@ -311,6 +452,10 @@ function buildLatheProfile(
 
   const rawRings: CrossSectionRing[] = [];
   let currentY = 0;
+  let currentCenterX = 0;
+  let currentCenterZ = 0;
+  let cumulativeLeanX = 0;
+  let cumulativeLeanZ = 0;
 
   for (let i = 0; i < circularRounds.length; i += 1) {
     const round = circularRounds[i];
@@ -319,6 +464,7 @@ function buildLatheProfile(
     const roundOps: ExpandedStitchOpKind[] = roundStitchOps.map((item) => item.opKind);
     const roundHeightMultiplier = roundHeightMultipliers[i];
     const roundStitchHeight = stitchHeight * roundHeightMultiplier;
+    const asymmetry = computeRoundAsymmetryVector(roundStitchOps);
 
     if (i > 0) {
       const prevRound = circularRounds[i - 1];
@@ -378,6 +524,70 @@ function buildLatheProfile(
       }
 
       currentY += dy;
+
+      // 1. Terapkan kemiringan sumbu yang sudah terakumulasi dari round sebelumnya
+      currentCenterX += cumulativeLeanX * dy;
+      currentCenterZ += cumulativeLeanZ * dy;
+
+      // 2. Jika round ini punya INC/DEC tidak merata:
+      //    - Pergeseran lokal (bulge/indent): sisi INC menggembung keluar (+net), sisi DEC tertarik masuk (-dec).
+      //      Besarnya dibatasi agar dinding tidak melompat melebihi 45% radius cincin.
+      //    - Kemiringan sumbu (lean): sisi INC lebih panjang dibanding sisi DEC, sehingga round-round di atasnya
+      //      condong menjauhi sisi INC / menekuk ke arah sisi DEC.
+      if (asymmetry.netMagnitude > 0) {
+        const rawBulgeScale = (stitchWidth / (2 * Math.PI)) * 0.9;
+        let bulgeX = asymmetry.netX * rawBulgeScale;
+        let bulgeZ = asymmetry.netZ * rawBulgeScale;
+        // Batasi lonjakan geser 1-round agar sisi DEC tidak membentuk tebing terlalu curam yang memutus sambungan stitch
+        const maxLocalShift = Math.min(
+          Math.max(radius, prevRadius) * 0.36,
+          dr * 0.92 + segmentStitchHeight * 0.48,
+        );
+        const bulgeMag = Math.hypot(bulgeX, bulgeZ);
+        if (bulgeMag > maxLocalShift && bulgeMag > 0.0001) {
+          const clampScale = maxLocalShift / bulgeMag;
+          bulgeX *= clampScale;
+          bulgeZ *= clampScale;
+        }
+
+        // Pada round pure-bend (INC dan DEC seimbang, dr ≈ 0), kurangi lonjakan geser mendadak
+        // dan utamakan kelengkungan sumbu halus menuju sisi DEC.
+        const hasBalancedBend =
+          Math.hypot(asymmetry.incX, asymmetry.incZ) > 0 &&
+          Math.hypot(asymmetry.decX, asymmetry.decZ) > 0;
+        const bulgeWeight = hasBalancedBend ? 0.35 : 1.0;
+
+        currentCenterX += bulgeX * bulgeWeight;
+        currentCenterZ += bulgeZ * bulgeWeight;
+
+        const asymmetryRatio = Math.min(
+          1,
+          asymmetry.netMagnitude / Math.max(asymmetry.totalProduced, 1),
+        );
+        const dirX = asymmetry.netX / asymmetry.netMagnitude;
+        const dirZ = asymmetry.netZ / asymmetry.netMagnitude;
+        const bendStrength = hasBalancedBend ? 0.65 : 0.35;
+
+        cumulativeLeanX -= dirX * asymmetryRatio * bendStrength;
+        cumulativeLeanZ -= dirZ * asymmetryRatio * bendStrength;
+
+        const leanMag = Math.hypot(cumulativeLeanX, cumulativeLeanZ);
+        if (leanMag > MAX_CUMULATIVE_LEAN_SLOPE) {
+          const leanClamp = MAX_CUMULATIVE_LEAN_SLOPE / leanMag;
+          cumulativeLeanX *= leanClamp;
+          cumulativeLeanZ *= leanClamp;
+        }
+      }
+    } else if (asymmetry.netMagnitude > 0) {
+      // Round 1 tetap berjangkar di pusat (0, 0), tetapi ketimpangannya mulai memberi kemiringan ke round atas
+      const asymmetryRatio = Math.min(
+        1,
+        asymmetry.netMagnitude / Math.max(asymmetry.totalProduced, 1),
+      );
+      const dirX = asymmetry.netX / asymmetry.netMagnitude;
+      const dirZ = asymmetry.netZ / asymmetry.netMagnitude;
+      cumulativeLeanX -= dirX * asymmetryRatio * 0.35;
+      cumulativeLeanZ -= dirZ * asymmetryRatio * 0.35;
     }
 
     rawRings.push({
@@ -390,20 +600,36 @@ function buildLatheProfile(
       stitchOperations: roundStitchOps,
       averageHeightMultiplier: Number(roundHeightMultiplier.toFixed(4)),
       effectiveStitchHeight: Number(roundStitchHeight.toFixed(4)),
+      centerOffset: [Number(currentCenterX.toFixed(4)), Number(currentCenterZ.toFixed(4))],
+      leanSlope: [Number(cumulativeLeanX.toFixed(4)), Number(cumulativeLeanZ.toFixed(4))],
       color: colorByNodeId.get(round.nodeId),
     });
   }
 
-  // Relaksasi Laplacian halus (1 pass) pada radius ring interior non-silinder agar
-  // transisi dasar datar -> dinding -> kubah membulat lembut tanpa sudut patah
+  // Relaksasi Laplacian halus (1 pass) pada radius & pergeseran pusat ring interior non-silinder
+  // agar transisi dasar datar -> dinding -> tonjolan/tekukan membulat lembut tanpa sudut patah
   const relaxedRings: CrossSectionRing[] = rawRings.map((ring, idx) => {
-    if (isUniformCylinder || rawRings.length < 3 || idx === 0 || idx === rawRings.length - 1) {
+    if (rawRings.length < 3 || idx === 0 || idx === rawRings.length - 1) {
       return ring;
     }
-    const prevR = rawRings[idx - 1].radius;
-    const nextR = rawRings[idx + 1].radius;
-    const smoothR = prevR * 0.12 + ring.radius * 0.76 + nextR * 0.12;
-    return { ...ring, radius: smoothR };
+
+    const prevRing = rawRings[idx - 1];
+    const nextRing = rawRings[idx + 1];
+    const smoothR = isUniformCylinder
+      ? ring.radius
+      : prevRing.radius * 0.12 + ring.radius * 0.76 + nextRing.radius * 0.12;
+
+    const [px, pz] = prevRing.centerOffset ?? [0, 0];
+    const [cx, cz] = ring.centerOffset ?? [0, 0];
+    const [nx, nz] = nextRing.centerOffset ?? [0, 0];
+    const smoothCx = px * 0.15 + cx * 0.7 + nx * 0.15;
+    const smoothCz = pz * 0.15 + cz * 0.7 + nz * 0.15;
+
+    return {
+      ...ring,
+      radius: smoothR,
+      centerOffset: [Number(smoothCx.toFixed(4)), Number(smoothCz.toFixed(4))],
+    };
   });
 
   const rawPoints: [number, number][] = [];
