@@ -9,16 +9,25 @@ function formatStitchKind(kind: StitchKind): string {
   return kind === "SL_ST" ? "SL ST" : kind;
 }
 
+/** Membentuk akhiran tag warna kanonis " [#rrggbb]" untuk blok yang punya warna khusus. */
+function formatColorSuffix(color?: string): string {
+  return color ? ` [${color.toLowerCase()}]` : "";
+}
+
 /**
- * Mengecek apakah isi blok repeat berupa 1 instruksi sederhana (misal INC tunggal)
+ * Mengecek apakah isi blok repeat berupa 1 instruksi sederhana (misal INC tunggal tanpa warna khusus)
  * sehingga bisa ditulis ringkas "INC x6" alih-alih "(INC) x6".
  */
 function isSimpleSingleRepeatTarget(node: PatternNode): boolean {
   if (node.type === "increase" || node.type === "decrease") {
-    return node.count === 1 && node.stitch === "SC";
+    return node.count === 1 && node.stitch === "SC" && !node.color;
   }
 
-  if (node.type === "stitch" || node.type === "chain") {
+  if (node.type === "stitch") {
+    return node.count === 1 && !node.color;
+  }
+
+  if (node.type === "chain") {
     return node.count === 1;
   }
 
@@ -31,23 +40,27 @@ function serializeInlineNode(node: PatternNode): string {
       return "MR";
     case "stitch": {
       const label = formatStitchKind(node.kind);
-      return node.count === 1 ? label : `${node.count} ${label}`;
+      const base = node.count === 1 ? label : `${node.count} ${label}`;
+      return `${base}${formatColorSuffix(node.color)}`;
     }
     case "increase": {
       const suffix = node.stitch === "SC" ? "INC" : `${formatStitchKind(node.stitch)} INC`;
-      return node.count === 1 ? suffix : `${node.count} ${suffix}`;
+      const base = node.count === 1 ? suffix : `${node.count} ${suffix}`;
+      return `${base}${formatColorSuffix(node.color)}`;
     }
     case "decrease": {
       const suffix = node.stitch === "SC" ? "DEC" : `${formatStitchKind(node.stitch)} DEC`;
-      return node.count === 1 ? suffix : `${node.count} ${suffix}`;
+      const base = node.count === 1 ? suffix : `${node.count} ${suffix}`;
+      return `${base}${formatColorSuffix(node.color)}`;
     }
     case "chain":
       return node.count === 1 ? "CH" : `${node.count} CH`;
     case "repeat": {
+      const repeatColor = formatColorSuffix(node.color);
       if (node.children.length === 1 && isSimpleSingleRepeatTarget(node.children[0])) {
-        return `${serializeInlineNode(node.children[0])} x${node.times}`;
+        return `${serializeInlineNode(node.children[0])} x${node.times}${repeatColor}`;
       }
-      return `(${serializeSequence(node.children)}) x${node.times}`;
+      return `(${serializeSequence(node.children)}) x${node.times}${repeatColor}`;
     }
     case "join":
       return `JOIN ${node.method}`;

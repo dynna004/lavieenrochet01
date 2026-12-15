@@ -129,10 +129,31 @@ function SortableBlockItem({
     }
   };
 
+  const isColorableBlock =
+    node.type === "stitch" ||
+    node.type === "increase" ||
+    node.type === "decrease" ||
+    node.type === "repeat";
+  const blockColor = isColorableBlock ? node.color : undefined;
+  const blockColorLabel =
+    node.type === "stitch"
+      ? `${node.count} ${node.kind}`
+      : node.type === "increase"
+        ? `${node.count} INC`
+        : node.type === "decrease"
+          ? `${node.count} DEC`
+          : node.type === "repeat"
+            ? `Repeat x${node.times}`
+            : node.type;
+
+  const blockStyle = blockColor
+    ? { ...style, borderLeftWidth: "4px", borderLeftColor: blockColor }
+    : style;
+
   return (
     <div
       ref={setNodeRef}
-      style={style}
+      style={blockStyle}
       className={`rounded-lg border p-2.5 ${getBlockTheme(node)}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -251,6 +272,62 @@ function SortableBlockItem({
 
           {node.type === "note" && (
             <span className="text-xs italic text-stone-700"># {node.text}</span>
+          )}
+
+          {/* Pemilih warna benang per blok puzzle (ganti warna di tengah 1 round/row) */}
+          {isColorableBlock && (
+            <span className="inline-flex items-center gap-1">
+              <input
+                type="color"
+                aria-label={`Color for ${blockColorLabel} block`}
+                title={
+                  blockColor
+                    ? `Block yarn color: ${blockColor}`
+                    : `Set custom yarn color for ${blockColorLabel} block`
+                }
+                value={blockColor ?? "#d97757"}
+                onChange={(event) =>
+                  onUpdateNode(node.id, (current) =>
+                    current.type === "stitch" ||
+                    current.type === "increase" ||
+                    current.type === "decrease" ||
+                    current.type === "repeat"
+                      ? { ...current, color: event.target.value.toLowerCase() }
+                      : current,
+                  )
+                }
+                className={`h-5 w-5 cursor-pointer rounded border bg-white p-0.5 ${
+                  blockColor
+                    ? "border-amber-500 ring-1 ring-amber-400"
+                    : "border-stone-300 opacity-70 hover:opacity-100"
+                }`}
+              />
+              {blockColor && (
+                <button
+                  type="button"
+                  aria-label={`Reset color for ${blockColorLabel} block`}
+                  title="Reset block to round/part yarn color"
+                  onClick={() =>
+                    onUpdateNode(node.id, (current) => {
+                      if (
+                        current.type === "stitch" ||
+                        current.type === "increase" ||
+                        current.type === "decrease" ||
+                        current.type === "repeat"
+                      ) {
+                        const rest = { ...current };
+                        delete rest.color;
+                        return rest;
+                      }
+                      return current;
+                    })
+                  }
+                  className="rounded border border-stone-200 bg-white px-1 py-0.5 text-[10px] leading-none text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+                >
+                  ×
+                </button>
+              )}
+            </span>
           )}
         </div>
 

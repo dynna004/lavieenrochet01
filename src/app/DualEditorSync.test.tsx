@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { IDBFactory } from "fake-indexeddb";
 import { IndexedDbProjectRepository } from "../modules/storage";
 import { App } from "./App";
@@ -168,6 +168,30 @@ describe("Dual-editor synchronization in Workspace (T-03, T-04, T-05)", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
     const textarea = screen.getByLabelText("Crochet pattern text editor") as HTMLTextAreaElement;
     expect(textarea.value).toBe("Round 1 [#7b9e89]: 12 SC\nRound 2 [#7b9e89]: 12 SC");
+
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+  });
+
+  it("supports per-puzzle-block color changes inside a single round synced to text notation", async () => {
+    await openFreshProject("block-color-sync", "Belly Patch");
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Round" }));
+    const round1Region = screen.getByRole("region", { name: "Round 1" });
+    fireEvent.click(within(round1Region).getByRole("button", { name: "+ SC" }));
+    fireEvent.change(within(round1Region).getByLabelText("Stitch count for SC"), {
+      target: { value: "4" },
+    });
+    fireEvent.change(within(round1Region).getByLabelText("Color for 4 SC block"), {
+      target: { value: "#ffffff" },
+    });
+
+    fireEvent.click(within(round1Region).getByRole("button", { name: "+ SC" }));
+    const scCountInputs = within(round1Region).getAllByLabelText("Stitch count for SC");
+    fireEvent.change(scCountInputs[1], { target: { value: "8" } });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    const textarea = screen.getByLabelText("Crochet pattern text editor") as HTMLTextAreaElement;
+    expect(textarea.value).toBe("Round 1: 4 SC [#ffffff], 8 SC");
 
     await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
   });

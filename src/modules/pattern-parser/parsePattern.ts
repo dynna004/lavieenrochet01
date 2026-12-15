@@ -28,7 +28,7 @@ export type ParseResult =
       diagnostics: PatternDiagnostic[];
     };
 
-type TokenKind = "LPAREN" | "RPAREN" | "COMMA" | "NUMBER" | "REPEAT" | "WORD" | "UNKNOWN";
+type TokenKind = "LPAREN" | "RPAREN" | "COMMA" | "NUMBER" | "REPEAT" | "COLOR" | "WORD" | "UNKNOWN";
 
 interface Token {
   kind: TokenKind;
@@ -114,6 +114,20 @@ function tokenizeBody(body: string, baseColumn: number): Token[] {
       continue;
     }
 
+    // Tag warna benang per blok puzzle: "[#rrggbb]" atau "[color: #rrggbb]"
+    const colorMatch = /^\[\s*(?:color\s*:\s*)?(#[0-9a-f]{6})\s*\]/i.exec(body.slice(i));
+    if (colorMatch) {
+      const raw = colorMatch[0];
+      tokens.push({
+        kind: "COLOR",
+        value: colorMatch[1].toLowerCase(),
+        column: col,
+        endColumn: col + raw.length,
+      });
+      i += raw.length;
+      continue;
+    }
+
     // Alphabetic words (including underscore for SL_ST if typed)
     const wordMatch = /^[A-Za-z_]+/.exec(body.slice(i));
     if (wordMatch) {
@@ -129,7 +143,7 @@ function tokenizeBody(body: string, baseColumn: number): Token[] {
     }
 
     // Unsupported symbol chunk
-    const unknownMatch = /^[^\s(),A-Za-z0-9_]+/.exec(body.slice(i));
+    const unknownMatch = /^[^\s(),[\]A-Za-z0-9_]+/.exec(body.slice(i));
     const raw = unknownMatch ? unknownMatch[0] : ch;
     tokens.push({
       kind: "UNKNOWN",
@@ -167,6 +181,15 @@ class LineExpressionParser {
     const token = this.tokens[this.cursor];
     this.cursor += 1;
     return token;
+  }
+
+  private consumeOptionalColor(): string | undefined {
+    const next = this.peek();
+    if (next && next.kind === "COLOR") {
+      this.consume();
+      return next.value;
+    }
+    return undefined;
   }
 
   private pushError(code: string, message: string, token?: Token) {
@@ -287,11 +310,13 @@ class LineExpressionParser {
         return null;
       }
 
+      const repeatColor = this.consumeOptionalColor();
       return {
         id: createId("node"),
         type: "repeat",
         times,
         children: [atom],
+        ...(repeatColor ? { color: repeatColor } : {}),
       };
     }
 
@@ -343,11 +368,13 @@ class LineExpressionParser {
       return null;
     }
 
+    const repeatColor = this.consumeOptionalColor();
     return {
       id: createId("node"),
       type: "repeat",
       times,
       children,
+      ...(repeatColor ? { color: repeatColor } : {}),
     };
   }
 
@@ -408,12 +435,26 @@ class LineExpressionParser {
 
     if (upper === "INC") {
       this.consume();
-      return { id: createId("node"), type: "increase", stitch: "SC", count };
+      const color = this.consumeOptionalColor();
+      return {
+        id: createId("node"),
+        type: "increase",
+        stitch: "SC",
+        count,
+        ...(color ? { color } : {}),
+      };
     }
 
     if (upper === "DEC") {
       this.consume();
-      return { id: createId("node"), type: "decrease", stitch: "SC", count };
+      const color = this.consumeOptionalColor();
+      return {
+        id: createId("node"),
+        type: "decrease",
+        stitch: "SC",
+        count,
+        ...(color ? { color } : {}),
+      };
     }
 
     if (
@@ -423,12 +464,26 @@ class LineExpressionParser {
     ) {
       this.consume();
       this.consume();
-      return { id: createId("node"), type: "stitch", kind: "SL_ST", count };
+      const color = this.consumeOptionalColor();
+      return {
+        id: createId("node"),
+        type: "stitch",
+        kind: "SL_ST",
+        count,
+        ...(color ? { color } : {}),
+      };
     }
 
     if (upper === "SLST" || upper === "SL_ST") {
       this.consume();
-      return { id: createId("node"), type: "stitch", kind: "SL_ST", count };
+      const color = this.consumeOptionalColor();
+      return {
+        id: createId("node"),
+        type: "stitch",
+        kind: "SL_ST",
+        count,
+        ...(color ? { color } : {}),
+      };
     }
 
     if (upper === "SC" || upper === "HDC" || upper === "DC") {
@@ -440,15 +495,36 @@ class LineExpressionParser {
         const nextUpper = nextWord.value.toUpperCase();
         if (nextUpper === "INC") {
           this.consume();
-          return { id: createId("node"), type: "increase", stitch: stitchKind, count };
+          const color = this.consumeOptionalColor();
+          return {
+            id: createId("node"),
+            type: "increase",
+            stitch: stitchKind,
+            count,
+            ...(color ? { color } : {}),
+          };
         }
         if (nextUpper === "DEC") {
           this.consume();
-          return { id: createId("node"), type: "decrease", stitch: stitchKind, count };
+          const color = this.consumeOptionalColor();
+          return {
+            id: createId("node"),
+            type: "decrease",
+            stitch: stitchKind,
+            count,
+            ...(color ? { color } : {}),
+          };
         }
       }
 
-      return { id: createId("node"), type: "stitch", kind: stitchKind, count };
+      const color = this.consumeOptionalColor();
+      return {
+        id: createId("node"),
+        type: "stitch",
+        kind: stitchKind,
+        count,
+        ...(color ? { color } : {}),
+      };
     }
 
     if (upper === "JOIN") {

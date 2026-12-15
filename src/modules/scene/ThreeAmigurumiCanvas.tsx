@@ -100,8 +100,29 @@ function createCrochetVStitchGeometry(): THREE.BufferGeometry {
 }
 
 /**
+ * Menguraikan daftar warna hex per stitch keluaran dalam satu ring/row (1 entri per stitch,
+ * 2 entri untuk operasi INC) agar mode Smooth & inti dalam juga menampilkan motif colorwork per blok.
+ */
+function expandRingStitchColors(ring: CrossSectionRing, baseColor: string): string[] {
+  const ringFallback = ring.color ?? baseColor;
+  if (!ring.stitchOperations || ring.stitchOperations.length === 0) {
+    return [ringFallback];
+  }
+  const result: string[] = [];
+  for (const op of ring.stitchOperations) {
+    const hex = op.color ?? ringFallback;
+    if (op.opKind === "increase") {
+      result.push(hex, hex);
+    } else {
+      result.push(hex);
+    }
+  }
+  return result.length > 0 ? result : [ringFallback];
+}
+
+/**
  * Membangun mesh 3D lembaran rajutan datar dua-sisi (solid & empuk) untuk pola `Row` bolak-balik,
- * lengkap dengan vertex colors per-row (belang/stripes) dan UV tekstur serat benang.
+ * lengkap dengan vertex colors per-stitch & per-row (belang/colorwork) dan UV tekstur serat benang.
  */
 function createFlatSheetGeometry(
   rows: CrossSectionRing[],
@@ -118,17 +139,33 @@ function createFlatSheetGeometry(
   const firstHalfH = (first.effectiveStitchHeight ?? 0.215) * 0.46;
   const lastHalfH = (last.effectiveStitchHeight ?? 0.215) * 0.46;
 
-  const levels: Array<{ y: number; halfW: number; hex: string }> = [
-    { y: first.y - firstHalfH, halfW: first.radius * 0.96, hex: first.color ?? baseColor },
-    ...workingRows.map((row) => ({
+  const levels: Array<{
+    y: number;
+    halfW: number;
+    stitchColors: string[];
+    isRightToLeft: boolean;
+  }> = [
+    {
+      y: first.y - firstHalfH,
+      halfW: first.radius * 0.96,
+      stitchColors: expandRingStitchColors(first, baseColor),
+      isRightToLeft: false,
+    },
+    ...workingRows.map((row, rowIdx) => ({
       y: row.y,
       halfW: row.radius,
-      hex: row.color ?? baseColor,
+      stitchColors: expandRingStitchColors(row, baseColor),
+      isRightToLeft: rowIdx % 2 === 1,
     })),
-    { y: last.y + lastHalfH, halfW: last.radius * 0.96, hex: last.color ?? baseColor },
+    {
+      y: last.y + lastHalfH,
+      halfW: last.radius * 0.96,
+      stitchColors: expandRingStitchColors(last, baseColor),
+      isRightToLeft: (workingRows.length - 1) % 2 === 1,
+    },
   ];
 
-  const cols = 16;
+  const cols = 24;
   const widthScale = renderMode === "stitches" ? 0.95 : 1.0;
   const halfT = renderMode === "stitches" ? 0.036 : 0.058;
 
@@ -137,13 +174,19 @@ function createFlatSheetGeometry(
   const colors: number[] = [];
   const tempColor = new THREE.Color();
 
-  const levelColorRgb = levels.map((lvl) => {
-    tempColor.set(lvl.hex);
+  const sampleRgbAt = (levelIdx: number, u: number): readonly [number, number, number] => {
+    const lvl = levels[levelIdx];
+    const directedU = lvl.isRightToLeft ? 1 - u : u;
+    const idx = Math.min(
+      lvl.stitchColors.length - 1,
+      Math.max(0, Math.floor(directedU * lvl.stitchColors.length)),
+    );
+    tempColor.set(lvl.stitchColors[idx] ?? baseColor);
     if (renderMode === "stitches") {
       tempColor.offsetHSL(0, 0.02, -0.11);
     }
     return [tempColor.r, tempColor.g, tempColor.b] as const;
-  });
+  };
 
   const samplePoint = (levelIdx: number, colIdx: number, side: 1 | -1) => {
     const lvl = levels[levelIdx];
@@ -152,7 +195,7 @@ function createFlatSheetGeometry(
     const x = (-1 + 2 * u) * lvl.halfW * widthScale;
     const edgeRound = Math.sqrt(Math.max(0.3, 1 - 0.22 * (2 * u - 1) ** 2));
     const z = side * halfT * edgeRound;
-    return { x, y: lvl.y, z, u, v, rgb: levelColorRgb[levelIdx] };
+    return { x, y: lvl.y, z, u, v, rgb: sampleRgbAt(levelIdx, u) };
   };
 
   type VertexPt = ReturnType<typeof samplePoint>;
@@ -360,22 +403,38 @@ function AmigurumiPartMesh({
     const colors = new Float32Array(posAttr.count * 3);
     const baseHex = part.color;
     const tempColor = new THREE.Color();
+    const ringColorsByIndex = shellRings.map((ring) => expandRingStitchColors(ring, baseHex));
 
     for (let i = 0; i < posAttr.count; i += 1) {
+      const vx = posAttr.getX(i);
       const vy = posAttr.getY(i);
+      const vz = posAttr.getZ(i);
       let chosenHex = baseHex;
 
       if (shellRings.length > 0) {
-        let nearestRing = shellRings[0];
+        let nearestIdx = 0;
         let bestDist = Math.abs(vy - shellRings[0].y);
         for (let r = 1; r < shellRings.length; r += 1) {
           const dist = Math.abs(vy - shellRings[r].y);
           if (dist < bestDist) {
             bestDist = dist;
-            nearestRing = shellRings[r];
+            nearestIdx = r;
           }
         }
-        chosenHex = nearestRing.color ?? baseHex;
+        const nearestRing = shellRings[nearestIdx];
+        const stitchColors = ringColorsByIndex[nearestIdx];
+        if (stitchColors.length > 1) {
+          const [cx, cz] = nearestRing.centerOffset ?? [0, 0];
+          let angle = Math.atan2(vz - cz, vx - cx);
+          if (angle < 0) {
+            angle += Math.PI * 2;
+          }
+          const stitchIdx =
+            Math.floor((angle / (Math.PI * 2)) * stitchColors.length) % stitchColors.length;
+          chosenHex = stitchColors[stitchIdx] ?? nearestRing.color ?? baseHex;
+        } else {
+          chosenHex = stitchColors[0] ?? nearestRing.color ?? baseHex;
+        }
       }
 
       tempColor.set(chosenHex);

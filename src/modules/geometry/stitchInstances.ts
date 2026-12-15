@@ -349,7 +349,7 @@ export function generateStitchInstances(
               opKind: "increase",
               stitchKind: op.stitchKind,
               parentIndex: parentCursor,
-              color: ring.color,
+              color: op.color ?? ring.color,
             });
           }
           parentCursor += 1;
@@ -372,7 +372,7 @@ export function generateStitchInstances(
             opKind: "decrease",
             stitchKind: op.stitchKind,
             parentIndex: parentCursor,
-            color: ring.color,
+            color: op.color ?? ring.color,
           });
           parentCursor += 2;
           outCursor += 1;
@@ -394,7 +394,7 @@ export function generateStitchInstances(
             opKind: "chain",
             stitchKind: "SC",
             parentIndex: parentCursor,
-            color: ring.color,
+            color: op.color ?? ring.color,
           });
           outCursor += 1;
         } else {
@@ -411,7 +411,7 @@ export function generateStitchInstances(
             opKind: "normal",
             stitchKind: op.stitchKind,
             parentIndex: parentCursor,
-            color: ring.color,
+            color: op.color ?? ring.color,
           });
           parentCursor += 1;
           outCursor += 1;
@@ -576,7 +576,7 @@ export function generateStitchInstances(
             opKind: "increase",
             stitchKind: op.stitchKind,
             parentIndex: parentIdx,
-            color: ring.color,
+            color: op.color ?? ring.color,
           });
         }
 
@@ -620,7 +620,7 @@ export function generateStitchInstances(
           opKind: "decrease",
           stitchKind: op.stitchKind,
           parentIndex: parentIdx,
-          color: ring.color,
+          color: op.color ?? ring.color,
         });
 
         parentCursor += 2;
@@ -651,7 +651,7 @@ export function generateStitchInstances(
           opKind: "chain",
           stitchKind: "SC",
           parentIndex: parentIdx,
-          color: ring.color,
+          color: op.color ?? ring.color,
         });
 
         outCursor += 1;
@@ -685,7 +685,7 @@ export function generateStitchInstances(
           opKind: "normal",
           stitchKind: op.stitchKind,
           parentIndex: parentIdx,
-          color: ring.color,
+          color: op.color ?? ring.color,
         });
 
         parentCursor += 1;

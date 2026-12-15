@@ -45,18 +45,24 @@ export type PatternNode =
       type: "stitch";
       kind: StitchKind;
       count: number;
+      /** Warna benang khusus untuk blok tusukan ini (opsional, misal "#ffffff"). */
+      color?: string;
     })
   | (BaseNode & {
       /** Increase ("INC"): menambah jumlah stitch (default stitch = SC). */
       type: "increase";
       stitch: StitchKind;
       count: number;
+      /** Warna benang khusus untuk blok increase ini (opsional). */
+      color?: string;
     })
   | (BaseNode & {
       /** Decrease ("DEC"): mengurangi jumlah stitch (default stitch = SC). */
       type: "decrease";
       stitch: StitchKind;
       count: number;
+      /** Warna benang khusus untuk blok decrease ini (opsional). */
+      color?: string;
     })
   | (BaseNode & {
       /** Chain ("CH"): rantai struktural (default tidak otomatis dihitung ke total round). */
@@ -68,6 +74,8 @@ export type PatternNode =
       type: "repeat";
       times: number;
       children: PatternNode[];
+      /** Warna benang khusus untuk seluruh grup pengulangan ini (opsional). */
+      color?: string;
     })
   | (BaseNode & {
       /** Instruksi penyambungan eksplisit, misal "JOIN SL_ST". */

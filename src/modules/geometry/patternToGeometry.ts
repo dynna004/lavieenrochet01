@@ -97,6 +97,7 @@ function expandRoundStitchOperations(
   nodes: PatternNode[],
   depth = 0,
   skipLeadingChain = false,
+  inheritedColor?: string,
 ): ExpandedStitchOperation[] {
   if (depth > 6) {
     return [];
@@ -109,33 +110,39 @@ function expandRoundStitchOperations(
       case "stitch":
         if (node.kind !== "SL_ST") {
           const heightMultiplier = getStitchHeightMultiplier(node.kind);
+          const color = node.color ?? inheritedColor;
           for (let c = 0; c < node.count; c += 1) {
             ops.push({
               opKind: "normal",
               stitchKind: node.kind,
               heightMultiplier,
+              ...(color ? { color } : {}),
             });
           }
         }
         break;
       case "increase": {
         const heightMultiplier = getStitchHeightMultiplier(node.stitch);
+        const color = node.color ?? inheritedColor;
         for (let c = 0; c < node.count; c += 1) {
           ops.push({
             opKind: "increase",
             stitchKind: node.stitch,
             heightMultiplier,
+            ...(color ? { color } : {}),
           });
         }
         break;
       }
       case "decrease": {
         const heightMultiplier = getStitchHeightMultiplier(node.stitch);
+        const color = node.color ?? inheritedColor;
         for (let c = 0; c < node.count; c += 1) {
           ops.push({
             opKind: "decrease",
             stitchKind: node.stitch,
             heightMultiplier,
+            ...(color ? { color } : {}),
           });
         }
         break;
@@ -151,12 +158,14 @@ function expandRoundStitchOperations(
             opKind: "chain",
             stitchKind: "SC",
             heightMultiplier: 0.55,
+            ...(inheritedColor ? { color: inheritedColor } : {}),
           });
         }
         break;
       }
       case "repeat": {
-        const inner = expandRoundStitchOperations(node.children, depth + 1, false);
+        const repeatColor = node.color ?? inheritedColor;
+        const inner = expandRoundStitchOperations(node.children, depth + 1, false, repeatColor);
         for (let t = 0; t < node.times; t += 1) {
           ops.push(...inner);
         }
@@ -1194,7 +1203,12 @@ export function generateGeometryFromPattern(
       for (const node of rowNodes) {
         rowStitchOpsByNodeId.set(
           node.id,
-          expandRoundStitchOperations(node.children, 0, node.id === skipLeadingChainRowId),
+          expandRoundStitchOperations(
+            node.children,
+            0,
+            node.id === skipLeadingChainRowId,
+            colorByNodeId.get(node.id),
+          ),
         );
       }
 
@@ -1348,7 +1362,12 @@ export function generateGeometryFromPattern(
   for (const node of roundNodes) {
     stitchOpsByNodeId.set(
       node.id,
-      expandRoundStitchOperations(node.children, 0, node.id === skipLeadingChainNodeId),
+      expandRoundStitchOperations(
+        node.children,
+        0,
+        node.id === skipLeadingChainNodeId,
+        colorByNodeId.get(node.id),
+      ),
     );
   }
 

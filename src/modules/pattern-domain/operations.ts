@@ -322,17 +322,33 @@ function stripNodeIds(node: PatternNode): unknown {
     case "magicRing":
       return { type: "magicRing" };
     case "stitch":
-      return { type: "stitch", kind: node.kind, count: node.count };
+      return {
+        type: "stitch",
+        kind: node.kind,
+        count: node.count,
+        color: node.color?.toLowerCase() ?? null,
+      };
     case "increase":
-      return { type: "increase", stitch: node.stitch, count: node.count };
+      return {
+        type: "increase",
+        stitch: node.stitch,
+        count: node.count,
+        color: node.color?.toLowerCase() ?? null,
+      };
     case "decrease":
-      return { type: "decrease", stitch: node.stitch, count: node.count };
+      return {
+        type: "decrease",
+        stitch: node.stitch,
+        count: node.count,
+        color: node.color?.toLowerCase() ?? null,
+      };
     case "chain":
       return { type: "chain", count: node.count };
     case "repeat":
       return {
         type: "repeat",
         times: node.times,
+        color: node.color?.toLowerCase() ?? null,
         children: node.children.map(stripNodeIds),
       };
     case "join":

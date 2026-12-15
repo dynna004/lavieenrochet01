@@ -287,4 +287,35 @@ describe("stitchInstances (3D Yarn Stitch Topology & Open-Bowl Curvature)", () =
     expect(row3[0].stitchKind).toBe("DC");
     expect(row3[0].scale[1] / row1[0].scale[1]).toBeCloseTo(2.0, 2);
   });
+
+  it("propagates per-puzzle-block and repeat-level colors within a single round (mid-round colorwork)", () => {
+    const colorwork = parsePatternText(
+      [
+        "Round 1 [#d97757]: 4 SC [#ffffff], 8 SC (12)",
+        "Round 2 [#d97757]: (SC [#112233], INC) x2 [#7b9e89], 6 SC (12)",
+      ].join("\n"),
+    );
+    expect(colorwork.ok).toBe(true);
+    if (!colorwork.ok) return;
+
+    const geom = generateGeometryFromPattern(colorwork.document);
+    const stitches = generateStitchInstances(geom);
+
+    // Round 1: first 4 stitches override to #ffffff, remaining 8 inherit round color #d97757
+    const r1 = stitches.filter((s) => s.roundIndex === 0);
+    expect(r1).toHaveLength(12);
+    expect(r1.slice(0, 4).every((s) => s.color === "#ffffff")).toBe(true);
+    expect(r1.slice(4).every((s) => s.color === "#d97757")).toBe(true);
+
+    // Round 2: (SC [#112233], INC) x2 [#7b9e89] -> [SC=#112233, INC(x2)=#7b9e89] repeated twice, then 6 SC=#d97757
+    const r2 = stitches.filter((s) => s.roundIndex === 1);
+    expect(r2).toHaveLength(12);
+    expect(r2[0].color).toBe("#112233");
+    expect(r2[1].color).toBe("#7b9e89");
+    expect(r2[2].color).toBe("#7b9e89");
+    expect(r2[3].color).toBe("#112233");
+    expect(r2[4].color).toBe("#7b9e89");
+    expect(r2[5].color).toBe("#7b9e89");
+    expect(r2.slice(6).every((s) => s.color === "#d97757")).toBe(true);
+  });
 });

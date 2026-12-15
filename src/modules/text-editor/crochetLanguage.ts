@@ -22,12 +22,13 @@ export function registerCrochetLanguage(monaco: typeof Monaco): void {
     ignoreCase: true,
     tokenizer: {
       root: [
-        [/#.*$/, "comment"],
+        [/^\s*#.*$/, "comment"],
         [/\/\/.*$/, "comment"],
         [
           /^(?:round|rnd|r|row)\s*\d+(?:\s*\[\s*(?:color\s*:\s*)?#[0-9a-f]{6}\s*\])?\s*:/i,
           "keyword",
         ],
+        [/\[\s*(?:color\s*:\s*)?#[0-9a-f]{6}\s*\]/i, "string"],
         [/\bMR\b/i, "type"],
         [/\b(?:INC|DEC)\b/i, "operator"],
         [/\b(?:SL\s+ST|SLST|SL_ST|SC|HDC|DC|CH|JOIN)\b/i, "identifier"],
@@ -46,6 +47,7 @@ export function registerCrochetLanguage(monaco: typeof Monaco): void {
       { token: "keyword", foreground: "92400e", fontStyle: "bold" },
       { token: "type", foreground: "b45309", fontStyle: "bold" },
       { token: "operator", foreground: "047857", fontStyle: "bold" },
+      { token: "string", foreground: "be185d", fontStyle: "bold" },
       { token: "identifier", foreground: "1c1917" },
       { token: "number.repeat", foreground: "4338ca", fontStyle: "bold" },
       { token: "number.count", foreground: "57534e", fontStyle: "bold" },

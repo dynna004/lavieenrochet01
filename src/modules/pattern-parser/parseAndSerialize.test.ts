@@ -126,4 +126,31 @@ describe("pattern-parser and pattern-serializer", () => {
       expect(arePatternDocumentsSemanticallyEqual(parsed.document, reparsed.document)).toBe(true);
     }
   });
+
+  it("parses, normalizes, and round-trips per-puzzle-block colors inside rounds and repeats", () => {
+    const input = [
+      "Round 1 [#e6ccb2]: 6 SC [color: #FFFFFF], 6 SC (12)",
+      "Round 2: (SC [#ffffff], INC [#7B9E89]) x3, (SC, INC) x3 [#c85a32] (18)",
+      "Round 3: INC x6 [#4a6fa5] (12)",
+    ].join("\n");
+
+    const parsed = parsePatternText(input);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const normalized = serializePattern(parsed.document);
+    expect(normalized).toBe(
+      [
+        "Round 1 [#e6ccb2]: 6 SC [#ffffff], 6 SC (12)",
+        "Round 2: (SC [#ffffff], INC [#7b9e89]) x3, (SC, INC) x3 [#c85a32] (18)",
+        "Round 3: INC x6 [#4a6fa5] (12)",
+      ].join("\n"),
+    );
+
+    const reparsed = parsePatternText(normalized);
+    expect(reparsed.ok).toBe(true);
+    if (reparsed.ok) {
+      expect(arePatternDocumentsSemanticallyEqual(parsed.document, reparsed.document)).toBe(true);
+    }
+  });
 });

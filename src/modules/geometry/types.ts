@@ -27,12 +27,14 @@ export type ShapeClassification =
 /** Jenis operasi per stitch yang diekspansi dalam 1 Round untuk sambungan 3D akurat. */
 export type ExpandedStitchOpKind = "normal" | "increase" | "decrease" | "chain";
 
-/** Detail operasi stitch individual termasuk jenis stitch (SC/HDC/DC/SL_ST) dan rasio tingginya. */
+/** Detail operasi stitch individual termasuk jenis stitch (SC/HDC/DC/SL_ST), rasio tinggi, dan warna. */
 export interface ExpandedStitchOperation {
   opKind: ExpandedStitchOpKind;
   stitchKind: StitchKind;
   /** Rasio tinggi relatif terhadap SC (SL_ST: 0.4, SC: 1.0, HDC: 1.5, DC: 2.0). */
   heightMultiplier: number;
+  /** Warna benang khusus untuk stitch ini (mewarisi blok puzzle -> repeat -> round). */
+  color?: string;
 }
 
 /** Satu cincin penampang (cross-section) yang mewakili 1 Round pada sumbu vertikal Y. */
