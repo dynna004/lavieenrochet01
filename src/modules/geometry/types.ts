@@ -12,6 +12,7 @@ export type GeometryStatus = "empty" | "ready" | "partial" | "unsupported" | "er
 /** Klasifikasi perkiraan bentuk dasar dari profil perubahan jumlah stitch antar-round. */
 export type ShapeClassification =
   | "empty"
+  | "chain"
   | "disc"
   | "bowl"
   | "sphere"
@@ -23,7 +24,7 @@ export type ShapeClassification =
   | "unsupported";
 
 /** Jenis operasi per stitch yang diekspansi dalam 1 Round untuk sambungan 3D akurat. */
-export type ExpandedStitchOpKind = "normal" | "increase" | "decrease";
+export type ExpandedStitchOpKind = "normal" | "increase" | "decrease" | "chain";
 
 /** Detail operasi stitch individual termasuk jenis stitch (SC/HDC/DC/SL_ST) dan rasio tingginya. */
 export interface ExpandedStitchOperation {
@@ -52,6 +53,10 @@ export interface CrossSectionRing {
   centerOffset?: [number, number];
   /** Kemiringan sumbu lokal [leanX, leanZ] yang terbentuk dari ketimpangan INC/DEC. */
   leanSlope?: [number, number];
+  /** Skala elips penampang [scaleX, scaleZ] untuk alas oval dari rantai fondasi (CH); default [1, 1]. */
+  ovalScaleXZ?: [number, number];
+  /** Bernilai true jika round ini hanya berisi untaian rantai (CH) yang digambar linear sepanjang sumbu X. */
+  isChainOnly?: boolean;
   /** Warna benang khusus untuk round ini jika diatur pengguna; kosong berarti ikut warna part. */
   color?: string;
 }

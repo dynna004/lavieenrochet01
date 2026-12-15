@@ -50,10 +50,17 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
     expect(geom.lathePoints[0][0]).toBe(0);
     expect(geom.lathePoints[geom.lathePoints.length - 1][0]).toBe(0);
 
-    // Spherical curvature: early polar increase (R1->R2) rises much more gently than shoulder (R3->R4)
+    // Spherical curvature: early polar increase (R1->R2) and final closing crown (R7->R8)
+    // rise much more gently than the shoulder (R3->R4) so poles stay rounded (never conical!)
     const polarDy = geom.rings[1].y - geom.rings[0].y;
     const shoulderDy = geom.rings[3].y - geom.rings[2].y;
+    const crownDy = geom.rings[7].y - geom.rings[6].y;
     expect(polarDy).toBeLessThan(shoulderDy * 0.6);
+    expect(crownDy).toBeLessThan(shoulderDy * 0.6);
+
+    // Both bottom Magic Ring (6 SC) and top closing pole (DEC x6 -> 6) are cinched tight (< 0.12 radius)
+    expect(geom.rings[0].radius).toBeLessThan(0.12);
+    expect(geom.rings[7].radius).toBeLessThan(0.12);
   });
 
   it("flattens high-INC rounds and cups progressively more as SC outnumbers INC per round", () => {
@@ -352,5 +359,33 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
     // The 3D distance between Round 4 and the steep DEC Round 5 stays close to 1 SC stitch (~0.215)
     const stepR4ToR5 = Math.hypot(r5.radius - r4.radius, r5.y - r4.y);
     expect(stepR4ToR5).toBeLessThan(0.24);
+  });
+
+  it("renders standalone CH rounds as a chain cord and foundation CH + working rounds as an oval base", () => {
+    const cord = generateGeometryFromPattern(parseValid("Round 1: 8 CH"));
+    expect(cord.status).toBe("ready");
+    expect(cord.shapeClassification).toBe("chain");
+    expect(cord.rings).toHaveLength(1);
+    expect(cord.rings[0].isChainOnly).toBe(true);
+    expect(cord.rings[0].stitchCount).toBe(8);
+
+    const ovalBase = generateGeometryFromPattern(
+      parseValid(
+        [
+          "Round 1: 6 CH",
+          "Round 2: INC, 4 SC, INC, 4 SC (12)",
+          "Round 3: 12 SC (12)",
+          "Round 4: 12 SC (12)",
+        ].join("\n"),
+      ),
+    );
+    expect(ovalBase.status).toBe("ready");
+    expect(ovalBase.shapeClassification).toBe("oval");
+    // Round 1 is the foundation chain spine; Rounds 2-4 have elongated ovalScaleXZ (sx > 1, sz < 1)
+    expect(ovalBase.rings[0].isChainOnly).toBe(true);
+    const workingRing = ovalBase.rings[1];
+    expect(workingRing.ovalScaleXZ).toBeDefined();
+    expect(workingRing.ovalScaleXZ![0]).toBeGreaterThan(1.2);
+    expect(workingRing.ovalScaleXZ![1]).toBeLessThan(0.8);
   });
 });

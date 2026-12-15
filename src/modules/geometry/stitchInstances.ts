@@ -60,6 +60,10 @@ export function sliceLathePointsByRounds(
   geometry: PartGeometryData,
   maxRounds?: number,
 ): [number, number][] {
+  if (geometry.shapeClassification === "chain") {
+    return geometry.lathePoints;
+  }
+
   if (
     maxRounds === undefined ||
     maxRounds >= geometry.rings.length ||
@@ -69,7 +73,10 @@ export function sliceLathePointsByRounds(
   }
 
   const clamped = Math.max(1, Math.min(maxRounds, geometry.rings.length));
-  const activeRings = geometry.rings.slice(0, clamped);
+  const activeRings = geometry.rings.slice(0, clamped).filter((ring) => !ring.isChainOnly);
+  if (activeRings.length === 0) {
+    return [];
+  }
   const points: [number, number][] = [];
 
   if (geometry.lathePoints.length > 0 && geometry.lathePoints[0][0] === 0) {
@@ -233,16 +240,53 @@ export function generateStitchInstances(
   }
 
   const instances: StitchInstanceData[] = [];
+  const shellRings = rings.filter((r) => !r.isChainOnly);
+  const shellIndexByRing = new Map<CrossSectionRing, number>();
+  shellRings.forEach((shellRing, idx) => shellIndexByRing.set(shellRing, idx));
   let prevStitchAngles: number[] = [];
 
   for (let rIdx = 0; rIdx < rings.length; rIdx += 1) {
     const ring = rings[rIdx];
-    const prevRing = rIdx > 0 ? rings[rIdx - 1] : undefined;
     const count = Math.max(1, ring.stitchCount);
-    const segmentDeltas = computeRingSegmentDeltas(rings, rIdx);
-    const [centerX, centerZ] = ring.centerOffset ?? [0, 0];
 
-    const circumference = Math.max(2 * Math.PI * ring.radius, 0.2);
+    // Round khusus untaian rantai (CH cord / foundation chain): susun linear mendatar sepanjang sumbu X
+    if (ring.isChainOnly) {
+      const [centerX, centerZ] = ring.centerOffset ?? [0, 0];
+      const halfSpan = ring.radius;
+      const stepX = count > 1 ? (halfSpan * 2) / (count - 1) : 0;
+      const chainScaleLen = Math.min(Math.max(stepX / 0.16, 0.72), 1.15);
+
+      for (let c = 0; c < count; c += 1) {
+        if (instances.length >= MAX_STITCH_INSTANCES_PER_PART) {
+          return instances;
+        }
+        const x = count > 1 ? centerX - halfSpan + c * stepX : centerX;
+        instances.push({
+          position: [Number(x.toFixed(4)), ring.y, Number(centerZ.toFixed(4))],
+          rotationY: 0,
+          tiltX: 0,
+          fanZ: Number((Math.PI / 2).toFixed(4)),
+          scale: [0.74, Number(chainScaleLen.toFixed(3)), 0.72],
+          roundIndex: rIdx,
+          opKind: "chain",
+          stitchKind: "SC",
+          parentIndex: c,
+          color: ring.color,
+        });
+      }
+      prevStitchAngles = [];
+      continue;
+    }
+
+    const shellIdx = shellIndexByRing.get(ring) ?? 0;
+    const prevRing = shellIdx > 0 ? shellRings[shellIdx - 1] : undefined;
+    const segmentDeltas = computeRingSegmentDeltas(shellRings, shellIdx);
+    const [centerX, centerZ] = ring.centerOffset ?? [0, 0];
+    const [ovalScaleX, ovalScaleZ] = ring.ovalScaleXZ ?? [1, 1];
+
+    const rx = ring.radius * ovalScaleX;
+    const rz = ring.radius * ovalScaleZ;
+    const circumference = Math.max(Math.PI * (rx + rz), 0.2);
     const arcPerStitch = circumference / count;
     const stitchWidthScale = Math.min(Math.max(arcPerStitch / 0.16, 0.58), 1.4);
 
@@ -285,6 +329,22 @@ export function generateStitchInstances(
     const totalOut = Math.max(1, expectedProduced);
     const stepAngle = (Math.PI * 2) / totalOut;
     const spiralOffset = (rIdx % 2) * (stepAngle * 0.35);
+
+    const computeEllipsePlacement = (angle: number, effectiveRadius: number) => {
+      const cosA = Math.cos(angle);
+      const sinA = Math.sin(angle);
+      const x = centerX + cosA * effectiveRadius * ovalScaleX;
+      const z = centerZ + sinA * effectiveRadius * ovalScaleZ;
+      const normalAngle =
+        ovalScaleX === ovalScaleZ
+          ? angle
+          : Math.atan2(sinA / Math.max(ovalScaleZ, 0.05), cosA / Math.max(ovalScaleX, 0.05));
+      return {
+        x: Number(x.toFixed(4)),
+        z: Number(z.toFixed(4)),
+        rotationY: Number((-normalAngle + Math.PI / 2).toFixed(4)),
+      };
+    };
 
     const currentAngles: number[] = [];
     let parentCursor = 0;
@@ -355,13 +415,12 @@ export function generateStitchInstances(
           const { tiltX, leanFanZ } = computeDirectionalTilt(segmentDeltas, entry.angle);
           const effectiveRadius = Math.max(0, ring.radius + halfDelta * Math.sin(tiltX));
           const effectiveY = Number((ring.y + halfDelta * Math.cos(tiltX)).toFixed(4));
-          const x = centerX + Math.cos(entry.angle) * effectiveRadius;
-          const z = centerZ + Math.sin(entry.angle) * effectiveRadius;
+          const placed = computeEllipsePlacement(entry.angle, effectiveRadius);
           currentAngles.push(entry.angle);
 
           instances.push({
-            position: [Number(x.toFixed(4)), effectiveY, Number(z.toFixed(4))],
-            rotationY: Number((-entry.angle + Math.PI / 2).toFixed(4)),
+            position: [placed.x, effectiveY, placed.z],
+            rotationY: placed.rotationY,
             tiltX: Number(tiltX.toFixed(4)),
             fanZ: Number((entry.fanZ + leanFanZ).toFixed(4)),
             scale: [
@@ -400,13 +459,12 @@ export function generateStitchInstances(
           ring.radius + halfDelta * Math.sin(tiltX) + bridgeOutwardShift,
         );
         const effectiveY = Number((ring.y + halfDelta * Math.cos(tiltX)).toFixed(4));
-        const x = centerX + Math.cos(angle) * effectiveRadius;
-        const z = centerZ + Math.sin(angle) * effectiveRadius;
+        const placed = computeEllipsePlacement(angle, effectiveRadius);
         currentAngles.push(angle);
 
         instances.push({
-          position: [Number(x.toFixed(4)), effectiveY, Number(z.toFixed(4))],
-          rotationY: Number((-angle + Math.PI / 2).toFixed(4)),
+          position: [placed.x, effectiveY, placed.z],
+          rotationY: placed.rotationY,
           tiltX: Number(tiltX.toFixed(4)),
           fanZ: Number(leanFanZ.toFixed(4)),
           scale: [
@@ -423,6 +481,36 @@ export function generateStitchInstances(
 
         parentCursor += 2;
         outCursor += 1;
+      } else if (op.opKind === "chain") {
+        // Chain space / jembatan rantai di tengah round: diputar mendatar mengikuti keliling
+        if (instances.length >= MAX_STITCH_INSTANCES_PER_PART) {
+          return instances;
+        }
+
+        const parentIdx = parentCursor;
+        const angle = (outCursor / totalOut) * Math.PI * 2 + spiralOffset;
+        const { tiltX, leanFanZ } = computeDirectionalTilt(segmentDeltas, angle);
+        const placed = computeEllipsePlacement(angle, ring.radius);
+        currentAngles.push(angle);
+
+        instances.push({
+          position: [placed.x, Number((ring.y + 0.025).toFixed(4)), placed.z],
+          rotationY: placed.rotationY,
+          tiltX: Number(tiltX.toFixed(4)),
+          fanZ: Number((Math.PI / 2 + leanFanZ).toFixed(4)),
+          scale: [
+            0.7,
+            Number(Math.min(Math.max(stitchWidthScale * 0.96, 0.72), 1.25).toFixed(3)),
+            0.68,
+          ],
+          roundIndex: rIdx,
+          opKind: "chain",
+          stitchKind: "SC",
+          parentIndex: parentIdx,
+          color: ring.color,
+        });
+
+        outCursor += 1;
       } else {
         // Stitch normal (SC / HDC / DC): 1 induk -> 1 anak lurus dengan tinggi sesuai jenis stitch
         if (instances.length >= MAX_STITCH_INSTANCES_PER_PART) {
@@ -436,13 +524,12 @@ export function generateStitchInstances(
         const { tiltX, leanFanZ } = computeDirectionalTilt(segmentDeltas, angle);
         const effectiveRadius = Math.max(0, ring.radius + halfDelta * Math.sin(tiltX));
         const effectiveY = Number((ring.y + halfDelta * Math.cos(tiltX)).toFixed(4));
-        const x = centerX + Math.cos(angle) * effectiveRadius;
-        const z = centerZ + Math.sin(angle) * effectiveRadius;
+        const placed = computeEllipsePlacement(angle, effectiveRadius);
         currentAngles.push(angle);
 
         instances.push({
-          position: [Number(x.toFixed(4)), effectiveY, Number(z.toFixed(4))],
-          rotationY: Number((-angle + Math.PI / 2).toFixed(4)),
+          position: [placed.x, effectiveY, placed.z],
+          rotationY: placed.rotationY,
           tiltX: Number(tiltX.toFixed(4)),
           fanZ: Number(leanFanZ.toFixed(4)),
           scale: [

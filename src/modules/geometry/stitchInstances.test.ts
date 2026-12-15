@@ -216,4 +216,36 @@ describe("stitchInstances (3D Yarn Stitch Topology & Open-Bowl Curvature)", () =
     expect(avgDecHeight).toBeGreaterThan(avgOppHeight * 1.1);
     expect(avgDecWidth).toBeGreaterThan(avgOppWidth * 1.2);
   });
+
+  it("places standalone CH linearly along X, elongates oval-foundation rounds, and emits in-round CH bridges", () => {
+    // 1. Standalone 8 CH cord -> 8 linear chain instances along X
+    const cordParsed = parsePatternText("Round 1: 8 CH");
+    expect(cordParsed.ok).toBe(true);
+    if (!cordParsed.ok) return;
+    const cordStitches = generateStitchInstances(generateGeometryFromPattern(cordParsed.document));
+    expect(cordStitches).toHaveLength(8);
+    expect(cordStitches.every((s) => s.opKind === "chain")).toBe(true);
+    expect(cordStitches[7].position[0]).toBeGreaterThan(cordStitches[0].position[0] + 0.5);
+
+    // 2. Foundation chain oval -> working stitches span wider along X than Z
+    const ovalParsed = parsePatternText("Round 1: 6 CH\nRound 2: 12 SC (12)");
+    expect(ovalParsed.ok).toBe(true);
+    if (!ovalParsed.ok) return;
+    const ovalStitches = generateStitchInstances(generateGeometryFromPattern(ovalParsed.document));
+    const workingStitches = ovalStitches.filter((s) => s.roundIndex === 1);
+    const maxAbsX = Math.max(...workingStitches.map((s) => Math.abs(s.position[0])));
+    const maxAbsZ = Math.max(...workingStitches.map((s) => Math.abs(s.position[2])));
+    expect(maxAbsX).toBeGreaterThan(maxAbsZ * 1.8);
+
+    // 3. In-round chain space (`4 SC, 3 CH, 8 SC`) emits 3 horizontal chain bridge instances
+    const bridgeParsed = parsePatternText("Round 1: 12 SC (12)\nRound 2: 4 SC, 3 CH, 8 SC");
+    expect(bridgeParsed.ok).toBe(true);
+    if (!bridgeParsed.ok) return;
+    const bridgeStitches = generateStitchInstances(
+      generateGeometryFromPattern(bridgeParsed.document),
+    ).filter((s) => s.roundIndex === 1);
+    const chainBridge = bridgeStitches.filter((s) => s.opKind === "chain");
+    expect(chainBridge).toHaveLength(3);
+    expect(chainBridge.every((s) => Math.abs(s.fanZ) > 1.2)).toBe(true);
+  });
 });

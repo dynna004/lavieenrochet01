@@ -4,6 +4,7 @@ export {
   generateGeometryFromPattern,
   getStitchHeightMultiplier,
   interpolateRingCenterOffset,
+  interpolateRingOvalScale,
   STITCH_HEIGHT_MULTIPLIER,
 } from "./patternToGeometry";
 export {

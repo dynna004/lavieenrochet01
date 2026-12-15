@@ -16,6 +16,7 @@ import * as THREE from "three";
 import {
   generateStitchInstances,
   interpolateRingCenterOffset,
+  interpolateRingOvalScale,
   sliceLathePointsByRounds,
   type ScenePartRenderItem,
 } from "../geometry";
@@ -129,29 +130,88 @@ function AmigurumiPartMesh({
 
   // Geometri Smooth / Inner Core dengan vertex colors per-round agar motif belang (stripes)
   // terlihat jelas baik pada mode Smooth maupun pada lapisan isian dakron di balik V-stitch,
-  // sekaligus mengikuti pergeseran pusat cincin (asymmetric shaping) saat INC/DEC tidak merata.
+  // sekaligus mendukung untaian rantai (CH cord), alas oval (foundation chain), dan asymmetric shaping.
   const latheGeometry = useMemo(() => {
+    const rings =
+      maxVisibleRounds !== undefined
+        ? part.geometry.rings.slice(0, Math.max(0, maxVisibleRounds))
+        : part.geometry.rings;
+
+    if (part.geometry.shapeClassification === "chain") {
+      const chainRings = rings.length > 0 ? rings : part.geometry.rings;
+      const cordSegments: THREE.BufferGeometry[] = chainRings.map((ring) => {
+        const length = Math.max(0.06, ring.radius * 2);
+        const radius = renderMode === "stitches" ? 0.032 : 0.048;
+        const capsule = new THREE.CapsuleGeometry(radius, length, 6, 12);
+        capsule.rotateZ(Math.PI / 2);
+        capsule.translate(0, ring.y, 0);
+        return capsule;
+      });
+      const merged =
+        cordSegments.length > 1
+          ? mergeSimpleGeometries(cordSegments)
+          : (cordSegments[0] ?? new THREE.BufferGeometry());
+      if (cordSegments.length > 1) {
+        cordSegments.forEach((g) => g.dispose());
+      }
+      const posAttr = merged.attributes.position;
+      const colors = new Float32Array(posAttr.count * 3);
+      const tempColor = new THREE.Color();
+      for (let i = 0; i < posAttr.count; i += 1) {
+        const vy = posAttr.getY(i);
+        let chosenHex = part.color;
+        if (chainRings.length > 0) {
+          let nearest = chainRings[0];
+          let bestDist = Math.abs(vy - chainRings[0].y);
+          for (let r = 1; r < chainRings.length; r += 1) {
+            const dist = Math.abs(vy - chainRings[r].y);
+            if (dist < bestDist) {
+              bestDist = dist;
+              nearest = chainRings[r];
+            }
+          }
+          chosenHex = nearest.color ?? part.color;
+        }
+        tempColor.set(chosenHex);
+        if (renderMode === "stitches") {
+          tempColor.offsetHSL(0, 0.02, -0.08);
+        }
+        colors[i * 3] = tempColor.r;
+        colors[i * 3 + 1] = tempColor.g;
+        colors[i * 3 + 2] = tempColor.b;
+      }
+      merged.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      return merged;
+    }
+
+    if (slicedPoints.length < 2) {
+      return new THREE.BufferGeometry();
+    }
+
     const radiusScale = renderMode === "stitches" ? 0.95 : 1.0;
     const vectors = slicedPoints.map(([r, y]) => new THREE.Vector2(r * radiusScale, y));
     const lathe = new THREE.LatheGeometry(vectors, part.geometry.radialSegments);
 
     const posAttr = lathe.attributes.position;
-    const rings =
-      maxVisibleRounds !== undefined
-        ? part.geometry.rings.slice(0, Math.max(0, maxVisibleRounds))
-        : part.geometry.rings;
-    const hasAsymmetry = rings.some(
+    const shellRings = rings.filter((ring) => !ring.isChainOnly);
+    const hasAsymmetry = shellRings.some(
       (ring) =>
         ring.centerOffset !== undefined &&
         (Math.abs(ring.centerOffset[0]) > 0.0001 || Math.abs(ring.centerOffset[1]) > 0.0001),
     );
+    const hasOvalScale = shellRings.some(
+      (ring) =>
+        ring.ovalScaleXZ !== undefined &&
+        (Math.abs(ring.ovalScaleXZ[0] - 1) > 0.001 || Math.abs(ring.ovalScaleXZ[1] - 1) > 0.001),
+    );
 
-    if (hasAsymmetry) {
+    if (hasAsymmetry || hasOvalScale) {
       for (let i = 0; i < posAttr.count; i += 1) {
         const vy = posAttr.getY(i);
-        const [cx, cz] = interpolateRingCenterOffset(rings, vy);
-        posAttr.setX(i, posAttr.getX(i) + cx);
-        posAttr.setZ(i, posAttr.getZ(i) + cz);
+        const [sx, sz] = hasOvalScale ? interpolateRingOvalScale(shellRings, vy) : [1, 1];
+        const [cx, cz] = hasAsymmetry ? interpolateRingCenterOffset(shellRings, vy) : [0, 0];
+        posAttr.setX(i, posAttr.getX(i) * sx + cx);
+        posAttr.setZ(i, posAttr.getZ(i) * sz + cz);
       }
       posAttr.needsUpdate = true;
     }
@@ -166,14 +226,14 @@ function AmigurumiPartMesh({
       const vy = posAttr.getY(i);
       let chosenHex = baseHex;
 
-      if (rings.length > 0) {
-        let nearestRing = rings[0];
-        let bestDist = Math.abs(vy - rings[0].y);
-        for (let r = 1; r < rings.length; r += 1) {
-          const dist = Math.abs(vy - rings[r].y);
+      if (shellRings.length > 0) {
+        let nearestRing = shellRings[0];
+        let bestDist = Math.abs(vy - shellRings[0].y);
+        for (let r = 1; r < shellRings.length; r += 1) {
+          const dist = Math.abs(vy - shellRings[r].y);
           if (dist < bestDist) {
             bestDist = dist;
-            nearestRing = rings[r];
+            nearestRing = shellRings[r];
           }
         }
         chosenHex = nearestRing.color ?? baseHex;
@@ -196,6 +256,7 @@ function AmigurumiPartMesh({
     slicedPoints,
     part.geometry.radialSegments,
     part.geometry.rings,
+    part.geometry.shapeClassification,
     maxVisibleRounds,
     part.color,
     renderMode,
@@ -266,7 +327,7 @@ function AmigurumiPartMesh({
       onClick={handleClick}
     >
       {/* Core empuk (pada mode stitches) atau mesh utama (pada mode smooth) dengan vertexColors per-round */}
-      {slicedPoints.length >= 2 && (
+      {(slicedPoints.length >= 2 || part.geometry.shapeClassification === "chain") && (
         <mesh geometry={latheGeometry} castShadow receiveShadow>
           <meshStandardMaterial
             color="#ffffff"
