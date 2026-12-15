@@ -606,15 +606,99 @@ function buildLatheProfile(
     });
   }
 
+  // Relaksasi tarik-elastis benang untuk round DEC:
+  // Saat round atas menyusut (DEC), benang menarik round di bawahnya ke dalam secara bertahap (3 pass)
+  // sehingga bentuk tabung melengkung membulat alami dan jarak antar-round di sekitar DEC tetap rapat.
+  const elasticRadii = rawRings.map((ring) => ring.radius);
+  const elasticCenterX = rawRings.map((ring) => ring.centerOffset?.[0] ?? 0);
+  const elasticCenterZ = rawRings.map((ring) => ring.centerOffset?.[1] ?? 0);
+  const pulledFlags = rawRings.map(() => false);
+
+  for (let pass = 0; pass < 3; pass += 1) {
+    const nextRadii = [...elasticRadii];
+    const nextCx = [...elasticCenterX];
+    const nextCz = [...elasticCenterZ];
+
+    for (let k = 0; k < rawRings.length - 1; k += 1) {
+      const upperR = elasticRadii[k + 1];
+      const currR = elasticRadii[k];
+      if (upperR < currR - 0.01) {
+        const radialGap = currR - upperR;
+        const centerGap = Math.hypot(
+          elasticCenterX[k + 1] - elasticCenterX[k],
+          elasticCenterZ[k + 1] - elasticCenterZ[k],
+        );
+        const totalGap = radialGap + centerGap * 0.7;
+        const refHeight = rawRings[k + 1].effectiveStitchHeight ?? stitchHeight;
+        const basePull = Math.min(0.32, 0.12 + (totalGap / Math.max(refHeight, 0.05)) * 0.11);
+        const baseAnchorFactor = k === 0 && rawRings.length >= 3 ? 0.35 : 1.0;
+        const pull = basePull * baseAnchorFactor;
+
+        nextRadii[k] = currR - radialGap * pull;
+        if (k > 0) {
+          nextCx[k] =
+            elasticCenterX[k] + (elasticCenterX[k + 1] - elasticCenterX[k]) * (pull * 0.65);
+          nextCz[k] =
+            elasticCenterZ[k] + (elasticCenterZ[k + 1] - elasticCenterZ[k]) * (pull * 0.65);
+        }
+        pulledFlags[k] = true;
+      }
+    }
+
+    for (let k = 0; k < rawRings.length; k += 1) {
+      elasticRadii[k] = nextRadii[k];
+      elasticCenterX[k] = nextCx[k];
+      elasticCenterZ[k] = nextCz[k];
+    }
+  }
+
+  // Sesuaikan jarak vertikal (y) hanya pada segmen yang terdampak tarikan DEC agar jarak 3D antar-round
+  // tetap konsisten dengan panjang 1 stitch (~0.215 untuk SC) tanpa celah renggang maupun terlalu gepeng.
+  const elasticY = rawRings.map((ring) => ring.y);
+  if (pulledFlags.some(Boolean)) {
+    elasticY[0] = rawRings[0].y;
+    for (let k = 1; k < rawRings.length; k += 1) {
+      const rawDy = rawRings[k].y - rawRings[k - 1].y;
+      if (pulledFlags[k - 1] || pulledFlags[k]) {
+        const prevH = rawRings[k - 1].effectiveStitchHeight ?? stitchHeight;
+        const currH = rawRings[k].effectiveStitchHeight ?? stitchHeight;
+        const segLen = 0.5 * (prevH + currH);
+        const relaxedDr = Math.abs(elasticRadii[k] - elasticRadii[k - 1]);
+        const relaxedCenterShift = Math.hypot(
+          elasticCenterX[k] - elasticCenterX[k - 1],
+          elasticCenterZ[k] - elasticCenterZ[k - 1],
+        );
+        const effectiveSpan = Math.min(relaxedDr + relaxedCenterShift * 0.5, segLen * 0.94);
+        const pythagoreanDy = Math.sqrt(
+          Math.max(0, segLen * segLen - effectiveSpan * effectiveSpan),
+        );
+        const minDy = segLen * FLAT_CIRCLE_MIN_VERTICAL_RATIO;
+        const targetDy = Math.max(minDy, pythagoreanDy);
+        // Campurkan halus agar puncak penutup tetap membulat dan dinding tarik DEC tetap rapat
+        const adjustedDy = rawDy * 0.25 + targetDy * 0.75;
+        elasticY[k] = elasticY[k - 1] + adjustedDy;
+      } else {
+        elasticY[k] = elasticY[k - 1] + rawDy;
+      }
+    }
+  }
+
+  const tensionRings: CrossSectionRing[] = rawRings.map((ring, idx) => ({
+    ...ring,
+    y: elasticY[idx],
+    radius: elasticRadii[idx],
+    centerOffset: [Number(elasticCenterX[idx].toFixed(4)), Number(elasticCenterZ[idx].toFixed(4))],
+  }));
+
   // Relaksasi Laplacian halus (1 pass) pada radius & pergeseran pusat ring interior non-silinder
   // agar transisi dasar datar -> dinding -> tonjolan/tekukan membulat lembut tanpa sudut patah
-  const relaxedRings: CrossSectionRing[] = rawRings.map((ring, idx) => {
-    if (rawRings.length < 3 || idx === 0 || idx === rawRings.length - 1) {
+  const relaxedRings: CrossSectionRing[] = tensionRings.map((ring, idx) => {
+    if (tensionRings.length < 3 || idx === 0 || idx === tensionRings.length - 1) {
       return ring;
     }
 
-    const prevRing = rawRings[idx - 1];
-    const nextRing = rawRings[idx + 1];
+    const prevRing = tensionRings[idx - 1];
+    const nextRing = tensionRings[idx + 1];
     const smoothR = isUniformCylinder
       ? ring.radius
       : prevRing.radius * 0.12 + ring.radius * 0.76 + nextRing.radius * 0.12;

@@ -327,4 +327,30 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
     expect(tipCx).toBeLessThan(-0.08);
     expect(tipCz).toBeLessThan(-0.08);
   });
+
+  it("pulls lower cylinder rounds smoothly inward below a DEC round to round the shape and close large gaps", () => {
+    const cinchedTube = generateGeometryFromPattern(
+      parseValid(
+        [
+          "Round 1: 24 SC (24)",
+          "Round 2: 24 SC (24)",
+          "Round 3: 24 SC (24)",
+          "Round 4: 24 SC (24)",
+          "Round 5: DEC x12 (12)",
+        ].join("\n"),
+      ),
+    );
+
+    expect(cinchedTube.status).toBe("ready");
+    const [r1, r2, r3, r4, r5] = cinchedTube.rings;
+    // Lower rounds below DEC pull progressively inward instead of staying a sharp cylinder corner
+    expect(r2.radius).toBeLessThanOrEqual(r1.radius);
+    expect(r4.radius).toBeLessThan(r3.radius);
+    expect(r3.radius).toBeLessThan(r2.radius);
+    expect(r4.radius).toBeGreaterThan(r5.radius);
+
+    // The 3D distance between Round 4 and the steep DEC Round 5 stays close to 1 SC stitch (~0.215)
+    const stepR4ToR5 = Math.hypot(r5.radius - r4.radius, r5.y - r4.y);
+    expect(stepR4ToR5).toBeLessThan(0.24);
+  });
 });
