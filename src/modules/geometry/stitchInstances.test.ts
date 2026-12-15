@@ -248,4 +248,43 @@ describe("stitchInstances (3D Yarn Stitch Topology & Open-Bowl Curvature)", () =
     expect(chainBridge).toHaveLength(3);
     expect(chainBridge.every((s) => Math.abs(s.fanZ) > 1.2)).toBe(true);
   });
+
+  it("places flat Row stitches linearly along X with alternating row turns, foundation CH, and in-row CH spaces", () => {
+    const flatParsed = parsePatternText(
+      ["Row 1: 8 CH, 8 SC (8)", "Row 2: CH, 3 SC, 2 CH, 3 SC", "Row 3: CH, 6 DC (6)"].join("\n"),
+    );
+    expect(flatParsed.ok).toBe(true);
+    if (!flatParsed.ok) return;
+
+    const flatGeom = generateGeometryFromPattern(flatParsed.document);
+    expect(flatGeom.shapeClassification).toBe("flat-sheet");
+
+    const stitches = generateStitchInstances(flatGeom);
+    // All flat-row stitches sit cleanly on the Z = 0 plane
+    expect(stitches.every((s) => s.position[2] === 0)).toBe(true);
+
+    // Ring 0 = 8 foundation CH links
+    const foundation = stitches.filter((s) => s.roundIndex === 0);
+    expect(foundation).toHaveLength(8);
+    expect(foundation.every((s) => s.opKind === "chain")).toBe(true);
+
+    // Ring 1 = Row 1 (even -> left-to-right, rotationY = 0)
+    const row1 = stitches.filter((s) => s.roundIndex === 1);
+    expect(row1).toHaveLength(8);
+    expect(row1[0].rotationY).toBe(0);
+    expect(row1[7].position[0]).toBeGreaterThan(row1[0].position[0]);
+
+    // Ring 2 = Row 2 (odd -> right-to-left, rotationY ≈ PI, contains 2 CH bridge stitches)
+    const row2 = stitches.filter((s) => s.roundIndex === 2);
+    expect(row2).toHaveLength(8);
+    expect(row2[0].rotationY).toBeCloseTo(Math.PI, 2);
+    expect(row2[7].position[0]).toBeLessThan(row2[0].position[0]);
+    expect(row2.filter((s) => s.opKind === "chain")).toHaveLength(2);
+
+    // Ring 3 = Row 3 (6 DC -> ~2x taller than Row 1 SC)
+    const row3 = stitches.filter((s) => s.roundIndex === 3);
+    expect(row3).toHaveLength(6);
+    expect(row3[0].stitchKind).toBe("DC");
+    expect(row3[0].scale[1] / row1[0].scale[1]).toBeCloseTo(2.0, 2);
+  });
 });

@@ -60,7 +60,7 @@ export function sliceLathePointsByRounds(
   geometry: PartGeometryData,
   maxRounds?: number,
 ): [number, number][] {
-  if (geometry.shapeClassification === "chain") {
+  if (geometry.shapeClassification === "chain" || geometry.shapeClassification === "flat-sheet") {
     return geometry.lathePoints;
   }
 
@@ -274,6 +274,150 @@ export function generateStitchInstances(
           color: ring.color,
         });
       }
+      prevStitchAngles = [];
+      continue;
+    }
+
+    // Baris datar (Row): tata stitch secara linear bolak-balik di sumbu X (Z = 0)
+    if (ring.sourceType === "row") {
+      const rowIdx = shellIndexByRing.get(ring) ?? 0;
+      const isRightToLeft = rowIdx % 2 === 1;
+      const halfWidth = ring.radius;
+      const ringAvgMultiplier = Math.max(ring.averageHeightMultiplier ?? 1.0, 0.01);
+      const currEffectiveHeight = ring.effectiveStitchHeight ?? DEFAULT_BASE_STITCH_HEIGHT;
+
+      const stitchOperations: ExpandedStitchOperation[] =
+        ring.stitchOperations && ring.stitchOperations.length > 0
+          ? ring.stitchOperations
+          : (ring.operations.length > 0 ? ring.operations : Array(count).fill("normal")).map(
+              (opKind): ExpandedStitchOperation => ({
+                opKind,
+                stitchKind: "SC",
+                heightMultiplier: 1.0,
+              }),
+            );
+
+      const expectedProduced = stitchOperations.reduce(
+        (sum, op) => sum + (op.opKind === "increase" ? 2 : 1),
+        0,
+      );
+      const totalOut = Math.max(1, expectedProduced);
+      const slotWidth = (halfWidth * 2) / totalOut;
+      const rowWidthScale = Math.min(Math.max(slotWidth / 0.16, 0.68), 1.35);
+      const facingRotY = isRightToLeft ? Number(Math.PI.toFixed(4)) : 0;
+
+      const slotX = (cursor: number): number => {
+        const t = (cursor + 0.5) / totalOut;
+        const x = isRightToLeft ? halfWidth - t * halfWidth * 2 : -halfWidth + t * halfWidth * 2;
+        return Number(x.toFixed(4));
+      };
+
+      let parentCursor = 0;
+      let outCursor = 0;
+
+      for (const op of stitchOperations) {
+        const relativeHeight = op.heightMultiplier / ringAvgMultiplier;
+        const stitchLength = currEffectiveHeight * relativeHeight;
+        const heightScale = Math.min(
+          Math.max(stitchLength / BASE_V_STITCH_GEOMETRY_HEIGHT, 0.72 * op.heightMultiplier),
+          1.55 * op.heightMultiplier,
+        );
+        const halfDelta = (stitchLength - currEffectiveHeight) * 0.5;
+        const effectiveY = Number((ring.y + halfDelta).toFixed(4));
+
+        if (op.opKind === "increase") {
+          const fanDir = isRightToLeft ? -1 : 1;
+          const entries = [
+            { cursor: outCursor, fanZ: INC_FAN_RADIANS * fanDir },
+            { cursor: outCursor + 1, fanZ: -INC_FAN_RADIANS * fanDir },
+          ];
+          for (const entry of entries) {
+            if (instances.length >= MAX_STITCH_INSTANCES_PER_PART) {
+              return instances;
+            }
+            instances.push({
+              position: [slotX(entry.cursor), effectiveY, 0],
+              rotationY: facingRotY,
+              tiltX: 0,
+              fanZ: Number(entry.fanZ.toFixed(4)),
+              scale: [
+                Number((rowWidthScale * 0.94).toFixed(3)),
+                Number(heightScale.toFixed(3)),
+                1.12,
+              ],
+              roundIndex: rIdx,
+              opKind: "increase",
+              stitchKind: op.stitchKind,
+              parentIndex: parentCursor,
+              color: ring.color,
+            });
+          }
+          parentCursor += 1;
+          outCursor += 2;
+        } else if (op.opKind === "decrease") {
+          if (instances.length >= MAX_STITCH_INSTANCES_PER_PART) {
+            return instances;
+          }
+          instances.push({
+            position: [slotX(outCursor), effectiveY, 0],
+            rotationY: facingRotY,
+            tiltX: 0,
+            fanZ: 0,
+            scale: [
+              Number((rowWidthScale * 1.18).toFixed(3)),
+              Number(heightScale.toFixed(3)),
+              1.18,
+            ],
+            roundIndex: rIdx,
+            opKind: "decrease",
+            stitchKind: op.stitchKind,
+            parentIndex: parentCursor,
+            color: ring.color,
+          });
+          parentCursor += 2;
+          outCursor += 1;
+        } else if (op.opKind === "chain") {
+          if (instances.length >= MAX_STITCH_INSTANCES_PER_PART) {
+            return instances;
+          }
+          instances.push({
+            position: [slotX(outCursor), Number((ring.y + 0.02).toFixed(4)), 0],
+            rotationY: facingRotY,
+            tiltX: 0,
+            fanZ: Number((Math.PI / 2).toFixed(4)),
+            scale: [
+              0.72,
+              Number(Math.min(Math.max(rowWidthScale * 0.96, 0.72), 1.25).toFixed(3)),
+              0.72,
+            ],
+            roundIndex: rIdx,
+            opKind: "chain",
+            stitchKind: "SC",
+            parentIndex: parentCursor,
+            color: ring.color,
+          });
+          outCursor += 1;
+        } else {
+          if (instances.length >= MAX_STITCH_INSTANCES_PER_PART) {
+            return instances;
+          }
+          instances.push({
+            position: [slotX(outCursor), effectiveY, 0],
+            rotationY: facingRotY,
+            tiltX: 0,
+            fanZ: 0,
+            scale: [Number(rowWidthScale.toFixed(3)), Number(heightScale.toFixed(3)), 1.12],
+            roundIndex: rIdx,
+            opKind: "normal",
+            stitchKind: op.stitchKind,
+            parentIndex: parentCursor,
+            color: ring.color,
+          });
+          parentCursor += 1;
+          outCursor += 1;
+        }
+      }
+
       prevStitchAngles = [];
       continue;
     }

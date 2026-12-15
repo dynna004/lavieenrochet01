@@ -13,6 +13,7 @@ export type GeometryStatus = "empty" | "ready" | "partial" | "unsupported" | "er
 export type ShapeClassification =
   | "empty"
   | "chain"
+  | "flat-sheet"
   | "disc"
   | "bowl"
   | "sphere"

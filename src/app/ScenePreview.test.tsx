@@ -52,9 +52,18 @@ describe("3D Preview & Part Assembly (T-08, T-09)", () => {
     expect(screen.getByLabelText("3D preview status")).toHaveTextContent("Ready");
     expect(screen.getByText(/sphere/)).toBeInTheDocument();
 
-    // Change to flat Row-only pattern -> shows Unsupported clearly without crashing editor
+    // Change to flat Row pattern with CH -> renders Ready as a flat-sheet in 3D
     fireEvent.change(textarea, {
       target: { value: "Row 1: 10 CH, 10 SC (10)\nRow 2: CH, 10 SC (10)" },
+    });
+    fireEvent.blur(textarea);
+
+    expect(screen.getByLabelText("3D preview status")).toHaveTextContent("Ready");
+    expect(screen.getByText(/flat-sheet/)).toBeInTheDocument();
+
+    // Change to join-only pattern -> shows Unsupported clearly without crashing editor
+    fireEvent.change(textarea, {
+      target: { value: "Round 1: JOIN SL_ST" },
     });
     fireEvent.blur(textarea);
 

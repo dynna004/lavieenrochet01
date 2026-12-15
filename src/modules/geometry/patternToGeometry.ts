@@ -984,6 +984,124 @@ function buildLatheProfile(
 }
 
 /**
+ * Membangun profil lembaran datar 3D untuk pola pengerjaan bolak-balik (`Row`),
+ * termasuk dukungan rantai fondasi (`CH`), tinggi stitch (`SC`/`HDC`/`DC`), warna per-row,
+ * serta pelebaran/penyempitan lebar tiap baris (persegi panjang, segitiga, daun, dll.).
+ */
+function buildFlatSheetProfile(
+  workingRows: RoundValidationMetrics[],
+  stitchOpsByNodeId: Map<string, ExpandedStitchOperation[]>,
+  colorByNodeId: Map<string, string>,
+  stitchWidth: number,
+  stitchHeight: number,
+  foundationChain?: FoundationChainSpec,
+): {
+  rings: CrossSectionRing[];
+  lathePoints: [number, number][];
+  height: number;
+  maxRadius: number;
+} {
+  const rowHeightMultipliers = workingRows.map((row) =>
+    computeRoundAverageHeightMultiplier(stitchOpsByNodeId.get(row.nodeId) ?? []),
+  );
+
+  const rawRows: CrossSectionRing[] = [];
+  let currentY = 0;
+
+  for (let i = 0; i < workingRows.length; i += 1) {
+    const row = workingRows[i];
+    const rowStitchOps = stitchOpsByNodeId.get(row.nodeId) ?? [];
+    const rowOps: ExpandedStitchOpKind[] = rowStitchOps.map((item) => item.opKind);
+    const heightMult = rowHeightMultipliers[i];
+    const rowStitchHeight = stitchHeight * heightMult;
+
+    if (i > 0) {
+      const prevMult = rowHeightMultipliers[i - 1];
+      currentY += stitchHeight * 0.5 * (prevMult + heightMult);
+    }
+
+    // Jumlah kolom efektif: stitch kerja + chain space di tengah baris
+    const chainSpaceCount = rowStitchOps.filter((op) => op.opKind === "chain").length;
+    const totalColumns = Math.max(1, row.calculatedCount + chainSpaceCount);
+    const halfWidth = (totalColumns * stitchWidth) / 2;
+
+    rawRows.push({
+      roundNumber: row.number,
+      y: currentY,
+      radius: halfWidth,
+      stitchCount: totalColumns,
+      sourceType: "row",
+      operations: rowOps,
+      stitchOperations: rowStitchOps,
+      averageHeightMultiplier: Number(heightMult.toFixed(4)),
+      effectiveStitchHeight: Number(rowStitchHeight.toFixed(4)),
+      color: colorByNodeId.get(row.nodeId),
+    });
+  }
+
+  const firstRow = rawRows[0];
+  const lastRow = rawRows[rawRows.length - 1];
+  const firstHalfH = (firstRow.effectiveStitchHeight ?? stitchHeight) * 0.5;
+  const lastHalfH = (lastRow.effectiveStitchHeight ?? stitchHeight) * 0.5;
+
+  const hasFoundationChain = Boolean(foundationChain && foundationChain.count >= 2);
+  const bottomEdgeY = firstRow.y - firstHalfH;
+  const topEdgeY = lastRow.y + lastHalfH;
+  const midY = (bottomEdgeY + topEdgeY) / 2;
+  const totalHeight = Math.max(topEdgeY - bottomEdgeY, stitchHeight * 0.5);
+  const maxHalfWidth = Math.max(...rawRows.map((r) => r.radius), stitchWidth * 0.5);
+
+  const centeredRows: CrossSectionRing[] = rawRows.map((row) => ({
+    ...row,
+    y: Number((row.y - midY).toFixed(4)),
+    radius: Number(row.radius.toFixed(4)),
+  }));
+
+  if (hasFoundationChain && foundationChain) {
+    const chainCount = foundationChain.count;
+    const chainHalfWidth = Math.max(
+      stitchWidth * 0.45,
+      ((chainCount - 1) * stitchWidth * 0.86) / 2,
+    );
+    const chainOps: ExpandedStitchOperation[] = Array.from({ length: chainCount }, () => ({
+      opKind: "chain",
+      stitchKind: "SC",
+      heightMultiplier: 0.55,
+    }));
+    centeredRows.unshift({
+      roundNumber: foundationChain.roundNumber ?? 1,
+      y: Number((bottomEdgeY - midY - stitchHeight * 0.14).toFixed(4)),
+      radius: Number(Math.min(chainHalfWidth, firstRow.radius).toFixed(4)),
+      stitchCount: chainCount,
+      sourceType: "row",
+      operations: Array(chainCount).fill("chain"),
+      stitchOperations: chainOps,
+      averageHeightMultiplier: 0.55,
+      effectiveStitchHeight: Number((stitchHeight * 0.55).toFixed(4)),
+      isChainOnly: true,
+      color: foundationChain.color,
+    });
+  }
+
+  // Simpan profil lebar-vs-Y untuk referensi bounding & fallback
+  const profilePoints: [number, number][] = centeredRows
+    .filter((r) => !r.isChainOnly)
+    .map((r) => [r.radius, r.y]);
+  if (profilePoints.length === 1) {
+    const only = profilePoints[0];
+    profilePoints[0] = [only[0], Number((only[1] - firstHalfH).toFixed(4))];
+    profilePoints.push([only[0], Number((only[1] + lastHalfH).toFixed(4))]);
+  }
+
+  return {
+    rings: centeredRows,
+    lathePoints: profilePoints,
+    height: Number(totalHeight.toFixed(4)),
+    maxRadius: Number(maxHalfWidth.toFixed(4)),
+  };
+}
+
+/**
  * Mengonversi satu `PatternDocument` menjadi `PartGeometryData` siap-render.
  * Tidak pernah melempar exception untuk pola kosong atau belum didukung; semua status dilaporkan eksplisit.
  */
@@ -1014,14 +1132,18 @@ export function generateGeometryFromPattern(
     (round) => round.containerType === "round" && round.calculatedCount > 0,
   );
   const flatRows = validation.rounds.filter((round) => round.containerType === "row");
+  const workingFlatRows = flatRows.filter((row) => row.calculatedCount > 0);
 
-  // Kumpulkan metadata rantai (`CH`) untuk setiap node Round
+  // Kumpulkan metadata rantai (`CH`) & warna untuk setiap node Round dan Row
   const roundNodes = document.instructions.filter(
     (node): node is Extract<PatternNode, { type: "round" }> => node.type === "round",
   );
+  const rowNodes = document.instructions.filter(
+    (node): node is Extract<PatternNode, { type: "row" }> => node.type === "row",
+  );
   const chainCountByNodeId = new Map<string, number>();
   const colorByNodeId = new Map<string, string>();
-  for (const node of roundNodes) {
+  for (const node of [...roundNodes, ...rowNodes]) {
     chainCountByNodeId.set(node.id, countRoundChains(node.children));
     if (node.color) {
       colorByNodeId.set(node.id, node.color);
@@ -1033,15 +1155,86 @@ export function generateGeometryFromPattern(
     const metrics = validation.rounds.find((r) => r.nodeId === node.id);
     return chainCount > 0 && (metrics?.calculatedCount ?? 0) === 0;
   });
+  const chainOnlyRowNodes = rowNodes.filter((node) => {
+    const chainCount = chainCountByNodeId.get(node.id) ?? 0;
+    const metrics = validation.rounds.find((r) => r.nodeId === node.id);
+    return chainCount > 0 && (metrics?.calculatedCount ?? 0) === 0;
+  });
 
   if (circularRounds.length === 0) {
-    // Jika hanya ada round rantai (`CH`, mis. `Round 1: 8 CH`), render sebagai untaian rantai 3D!
-    if (chainOnlyRoundNodes.length > 0) {
+    // 1) Pola datar (`Row`) dengan stitch kerja (mis. `Row 1: 10 CH, 10 SC`, `Row 2: CH, 10 SC`)
+    if (workingFlatRows.length > 0 && chainOnlyRoundNodes.length === 0) {
+      let rowFoundationChain: FoundationChainSpec | undefined;
+      let skipLeadingChainRowId: string | null = null;
+      const firstRowNode = rowNodes[0];
+      if (firstRowNode) {
+        const firstChainCount = chainCountByNodeId.get(firstRowNode.id) ?? 0;
+        const isFirstRowChainOnly = chainOnlyRowNodes.some((n) => n.id === firstRowNode.id);
+        if (isFirstRowChainOnly && firstChainCount >= 2) {
+          rowFoundationChain = {
+            count: firstChainCount,
+            roundNumber: firstRowNode.number,
+            color: colorByNodeId.get(firstRowNode.id),
+          };
+        } else if (
+          firstRowNode.id === workingFlatRows[0].nodeId &&
+          firstRowNode.children[0]?.type === "chain" &&
+          firstRowNode.children[0].count >= 2
+        ) {
+          rowFoundationChain = {
+            count: firstRowNode.children[0].count,
+            roundNumber: firstRowNode.number,
+            color: colorByNodeId.get(firstRowNode.id),
+          };
+          skipLeadingChainRowId = firstRowNode.id;
+        }
+      }
+
+      const rowStitchOpsByNodeId = new Map<string, ExpandedStitchOperation[]>();
+      for (const node of rowNodes) {
+        rowStitchOpsByNodeId.set(
+          node.id,
+          expandRoundStitchOperations(node.children, 0, node.id === skipLeadingChainRowId),
+        );
+      }
+
+      const flatProfile = buildFlatSheetProfile(
+        workingFlatRows,
+        rowStitchOpsByNodeId,
+        colorByNodeId,
+        stitchWidth,
+        stitchHeight,
+        rowFoundationChain,
+      );
+
+      const warnings: string[] = [];
+      if (validation.errorCount > 0) {
+        warnings.push(
+          `Pattern has ${validation.errorCount} validation ${validation.errorCount === 1 ? "error" : "errors"}; 3D shape is a best-effort approximation.`,
+        );
+      }
+
+      return {
+        status: "ready",
+        shapeClassification: "flat-sheet",
+        rings: flatProfile.rings,
+        lathePoints: flatProfile.lathePoints,
+        radialSegments,
+        height: flatProfile.height,
+        maxRadius: flatProfile.maxRadius,
+        warnings,
+      };
+    }
+
+    // 2) Untaian rantai berdiri sendiri (`Round 1: 8 CH` atau `Row 1: 8 CH`)
+    const standaloneChainNodes =
+      chainOnlyRoundNodes.length > 0 ? chainOnlyRoundNodes : chainOnlyRowNodes;
+    if (standaloneChainNodes.length > 0) {
       const linkStep = stitchWidth * 0.86;
-      const rings: CrossSectionRing[] = chainOnlyRoundNodes.map((node, idx) => {
+      const rings: CrossSectionRing[] = standaloneChainNodes.map((node, idx) => {
         const count = chainCountByNodeId.get(node.id) ?? 1;
         const halfSpan = Math.max(stitchWidth * 0.45, ((count - 1) * linkStep) / 2);
-        const yPos = (idx - (chainOnlyRoundNodes.length - 1) / 2) * (stitchHeight * 0.6);
+        const yPos = (idx - (standaloneChainNodes.length - 1) / 2) * (stitchHeight * 0.6);
         const ops: ExpandedStitchOperation[] = Array.from({ length: count }, () => ({
           opKind: "chain",
           stitchKind: "SC",
@@ -1052,7 +1245,7 @@ export function generateGeometryFromPattern(
           y: Number(yPos.toFixed(4)),
           radius: Number(halfSpan.toFixed(4)),
           stitchCount: count,
-          sourceType: "round",
+          sourceType: node.type,
           operations: Array(count).fill("chain"),
           stitchOperations: ops,
           averageHeightMultiplier: 0.55,
@@ -1065,14 +1258,14 @@ export function generateGeometryFromPattern(
       const maxHalfSpan = Math.max(...rings.map((r) => r.radius), stitchWidth * 0.5);
       const totalHeight = Number((stitchHeight * 0.55 * rings.length).toFixed(4));
       const warnings: string[] = [];
-      if (flatRows.length > 0) {
+      if (chainOnlyRoundNodes.length > 0 && flatRows.length > 0) {
         warnings.push(
           `${flatRows.length} flat Row ${flatRows.length === 1 ? "entry was" : "entries were"} omitted from circular 3D approximation.`,
         );
       }
 
       return {
-        status: flatRows.length > 0 ? "partial" : "ready",
+        status: chainOnlyRoundNodes.length > 0 && flatRows.length > 0 ? "partial" : "ready",
         shapeClassification: "chain",
         rings,
         lathePoints: [
@@ -1086,7 +1279,13 @@ export function generateGeometryFromPattern(
       };
     }
 
-    if (flatRows.length > 0) {
+    // 3) Instruksi non-kosong tanpa stitch kerja maupun CH (mis. hanya JOIN / SL ST / MR saja)
+    const hasUnsupportedOnlyInstructions = [...roundNodes, ...rowNodes].some((container) =>
+      container.children.some(
+        (child) => child.type === "join" || (child.type === "stitch" && child.kind === "SL_ST"),
+      ),
+    );
+    if (hasUnsupportedOnlyInstructions) {
       return {
         status: "unsupported",
         shapeClassification: "unsupported",
@@ -1095,11 +1294,9 @@ export function generateGeometryFromPattern(
         radialSegments,
         height: 0,
         maxRadius: 0,
-        warnings: [
-          "Flat Row-only patterns are not yet supported by the MVP circular 3D generator.",
-        ],
+        warnings: ["Join-only or slip-stitch-only patterns do not have standalone 3D volume yet."],
         message:
-          "Flat Row-only patterns cannot be approximated as circular amigurumi yet. Use Round instructions for 3D preview.",
+          "Join-only or slip-stitch-only instructions cannot generate a standalone 3D shape yet. Add working stitches (CH, SC, HDC, DC, INC, DEC).",
       };
     }
 
@@ -1112,7 +1309,8 @@ export function generateGeometryFromPattern(
       height: 0,
       maxRadius: 0,
       warnings: [],
-      message: "Add stitches (CH, SC, HDC, DC, INC, DEC) inside a Round to preview a 3D shape.",
+      message:
+        "Add stitches (CH, SC, HDC, DC, INC, DEC) inside a Round or Row to preview a 3D shape.",
     };
   }
 

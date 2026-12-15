@@ -175,17 +175,29 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
     expect(geom.rings.every((ring) => ring.radius === geom.rings[0].radius)).toBe(true);
   });
 
-  it("reports unsupported for flat Row-only patterns and partial for mixed Round + Row patterns", () => {
+  it("builds flat-sheet 3D geometry for Row patterns (with CH), partial for mixed Round + Row, and unsupported for join-only patterns", () => {
     const rowOnlyDoc = parseValid("Row 1: 10 CH, 10 SC (10)\nRow 2: CH, 10 SC (10)");
     const rowGeom = generateGeometryFromPattern(rowOnlyDoc);
-    expect(rowGeom.status).toBe("unsupported");
-    expect(rowGeom.shapeClassification).toBe("unsupported");
+    expect(rowGeom.status).toBe("ready");
+    expect(rowGeom.shapeClassification).toBe("flat-sheet");
+    // Foundation 10 CH row + 2 working SC rows
+    expect(rowGeom.rings).toHaveLength(3);
+    expect(rowGeom.rings[0].isChainOnly).toBe(true);
+    expect(rowGeom.rings[0].stitchCount).toBe(10);
+    expect(rowGeom.rings[1].sourceType).toBe("row");
+    expect(rowGeom.rings[2].sourceType).toBe("row");
+    expect(rowGeom.height).toBeGreaterThan(0.35);
 
     const mixedDoc = parseValid("Round 1: MR 6 SC (6)\nRound 2: INC x6 (12)\nRow 1: 6 SC (6)");
     const mixedGeom = generateGeometryFromPattern(mixedDoc);
     expect(mixedGeom.status).toBe("partial");
     expect(mixedGeom.rings).toHaveLength(2);
     expect(mixedGeom.warnings.some((w) => w.includes("flat Row"))).toBe(true);
+
+    const joinOnlyDoc = parseValid("Round 1: JOIN SL_ST");
+    const joinOnlyGeom = generateGeometryFromPattern(joinOnlyDoc);
+    expect(joinOnlyGeom.status).toBe("unsupported");
+    expect(joinOnlyGeom.shapeClassification).toBe("unsupported");
   });
 
   it("assembles multi-part projects with explicit transforms (T-09) and supports continuous mode", () => {

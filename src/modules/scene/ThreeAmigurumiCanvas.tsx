@@ -18,6 +18,7 @@ import {
   interpolateRingCenterOffset,
   interpolateRingOvalScale,
   sliceLathePointsByRounds,
+  type CrossSectionRing,
   type ScenePartRenderItem,
 } from "../geometry";
 import { getProceduralYarnBumpTexture } from "./yarnTexture";
@@ -98,6 +99,140 @@ function createCrochetVStitchGeometry(): THREE.BufferGeometry {
   return merged;
 }
 
+/**
+ * Membangun mesh 3D lembaran rajutan datar dua-sisi (solid & empuk) untuk pola `Row` bolak-balik,
+ * lengkap dengan vertex colors per-row (belang/stripes) dan UV tekstur serat benang.
+ */
+function createFlatSheetGeometry(
+  rows: CrossSectionRing[],
+  baseColor: string,
+  renderMode: RenderStyleMode,
+): THREE.BufferGeometry {
+  const workingRows = rows.filter((ring) => !ring.isChainOnly);
+  if (workingRows.length === 0) {
+    return new THREE.BufferGeometry();
+  }
+
+  const first = workingRows[0];
+  const last = workingRows[workingRows.length - 1];
+  const firstHalfH = (first.effectiveStitchHeight ?? 0.215) * 0.46;
+  const lastHalfH = (last.effectiveStitchHeight ?? 0.215) * 0.46;
+
+  const levels: Array<{ y: number; halfW: number; hex: string }> = [
+    { y: first.y - firstHalfH, halfW: first.radius * 0.96, hex: first.color ?? baseColor },
+    ...workingRows.map((row) => ({
+      y: row.y,
+      halfW: row.radius,
+      hex: row.color ?? baseColor,
+    })),
+    { y: last.y + lastHalfH, halfW: last.radius * 0.96, hex: last.color ?? baseColor },
+  ];
+
+  const cols = 16;
+  const widthScale = renderMode === "stitches" ? 0.95 : 1.0;
+  const halfT = renderMode === "stitches" ? 0.036 : 0.058;
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const colors: number[] = [];
+  const tempColor = new THREE.Color();
+
+  const levelColorRgb = levels.map((lvl) => {
+    tempColor.set(lvl.hex);
+    if (renderMode === "stitches") {
+      tempColor.offsetHSL(0, 0.02, -0.11);
+    }
+    return [tempColor.r, tempColor.g, tempColor.b] as const;
+  });
+
+  const samplePoint = (levelIdx: number, colIdx: number, side: 1 | -1) => {
+    const lvl = levels[levelIdx];
+    const u = colIdx / cols;
+    const v = levelIdx / Math.max(levels.length - 1, 1);
+    const x = (-1 + 2 * u) * lvl.halfW * widthScale;
+    const edgeRound = Math.sqrt(Math.max(0.3, 1 - 0.22 * (2 * u - 1) ** 2));
+    const z = side * halfT * edgeRound;
+    return { x, y: lvl.y, z, u, v, rgb: levelColorRgb[levelIdx] };
+  };
+
+  type VertexPt = ReturnType<typeof samplePoint>;
+  const pushTri = (a: VertexPt, b: VertexPt, c: VertexPt) => {
+    positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    uvs.push(a.u, a.v, b.u, b.v, c.u, c.v);
+    colors.push(
+      a.rgb[0],
+      a.rgb[1],
+      a.rgb[2],
+      b.rgb[0],
+      b.rgb[1],
+      b.rgb[2],
+      c.rgb[0],
+      c.rgb[1],
+      c.rgb[2],
+    );
+  };
+
+  const pushQuad = (a: VertexPt, b: VertexPt, c: VertexPt, d: VertexPt) => {
+    pushTri(a, b, c);
+    pushTri(a, c, d);
+  };
+
+  // Permukaan depan (+Z) & belakang (-Z)
+  for (let j = 0; j < levels.length - 1; j += 1) {
+    for (let i = 0; i < cols; i += 1) {
+      const f00 = samplePoint(j, i, 1);
+      const f10 = samplePoint(j, i + 1, 1);
+      const f11 = samplePoint(j + 1, i + 1, 1);
+      const f01 = samplePoint(j + 1, i, 1);
+      pushQuad(f00, f10, f11, f01);
+
+      const b00 = samplePoint(j, i, -1);
+      const b10 = samplePoint(j, i + 1, -1);
+      const b11 = samplePoint(j + 1, i + 1, -1);
+      const b01 = samplePoint(j + 1, i, -1);
+      pushQuad(b10, b00, b01, b11);
+    }
+
+    // Dinding samping kiri & kanan
+    pushQuad(
+      samplePoint(j, 0, -1),
+      samplePoint(j, 0, 1),
+      samplePoint(j + 1, 0, 1),
+      samplePoint(j + 1, 0, -1),
+    );
+    pushQuad(
+      samplePoint(j, cols, 1),
+      samplePoint(j, cols, -1),
+      samplePoint(j + 1, cols, -1),
+      samplePoint(j + 1, cols, 1),
+    );
+  }
+
+  // Penutup tepi bawah & atas
+  const lastLevel = levels.length - 1;
+  for (let i = 0; i < cols; i += 1) {
+    pushQuad(
+      samplePoint(0, i, -1),
+      samplePoint(0, i + 1, -1),
+      samplePoint(0, i + 1, 1),
+      samplePoint(0, i, 1),
+    );
+    pushQuad(
+      samplePoint(lastLevel, i, 1),
+      samplePoint(lastLevel, i + 1, 1),
+      samplePoint(lastLevel, i + 1, -1),
+      samplePoint(lastLevel, i, -1),
+    );
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 interface AmigurumiPartMeshProps {
   part: ScenePartRenderItem;
   isSelected: boolean;
@@ -136,6 +271,10 @@ function AmigurumiPartMesh({
       maxVisibleRounds !== undefined
         ? part.geometry.rings.slice(0, Math.max(0, maxVisibleRounds))
         : part.geometry.rings;
+
+    if (part.geometry.shapeClassification === "flat-sheet") {
+      return createFlatSheetGeometry(rings, part.color, renderMode);
+    }
 
     if (part.geometry.shapeClassification === "chain") {
       const chainRings = rings.length > 0 ? rings : part.geometry.rings;
@@ -327,7 +466,7 @@ function AmigurumiPartMesh({
       onClick={handleClick}
     >
       {/* Core empuk (pada mode stitches) atau mesh utama (pada mode smooth) dengan vertexColors per-round */}
-      {(slicedPoints.length >= 2 || part.geometry.shapeClassification === "chain") && (
+      {latheGeometry.attributes.position && latheGeometry.attributes.position.count > 0 && (
         <mesh geometry={latheGeometry} castShadow receiveShadow>
           <meshStandardMaterial
             color="#ffffff"
@@ -410,7 +549,9 @@ export function ThreeAmigurumiCanvas({
     (part) =>
       part.visible &&
       (part.geometry.status === "ready" || part.geometry.status === "partial") &&
-      part.geometry.lathePoints.length >= 2,
+      (part.geometry.lathePoints.length >= 2 ||
+        part.geometry.shapeClassification === "chain" ||
+        part.geometry.shapeClassification === "flat-sheet"),
   );
 
   return (
