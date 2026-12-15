@@ -107,4 +107,43 @@ describe("stitchInstances (3D Yarn Stitch Topology & Open-Bowl Curvature)", () =
       true,
     );
   });
+
+  it("scales 3D stitch instances by stitch kind across alternating SC/HDC/DC rounds and mixed rounds", () => {
+    const alternating = parsePatternText(
+      [
+        "Round 1: 18 SC (18)",
+        "Round 2: 18 HDC (18)",
+        "Round 3: 18 DC (18)",
+        "Round 4: 6 SC, 6 HDC, 6 DC (18)",
+      ].join("\n"),
+    );
+    expect(alternating.ok).toBe(true);
+    if (!alternating.ok) return;
+
+    const geom = generateGeometryFromPattern(alternating.document);
+    const stitches = generateStitchInstances(geom);
+
+    const r1Sc = stitches.find((s) => s.roundIndex === 0)!;
+    const r2Hdc = stitches.find((s) => s.roundIndex === 1)!;
+    const r3Dc = stitches.find((s) => s.roundIndex === 2)!;
+
+    expect(r1Sc.stitchKind).toBe("SC");
+    expect(r2Hdc.stitchKind).toBe("HDC");
+    expect(r3Dc.stitchKind).toBe("DC");
+
+    // Visual height scales match SC (1.0x) : HDC (1.5x) : DC (2.0x)
+    expect(r2Hdc.scale[1] / r1Sc.scale[1]).toBeCloseTo(1.5, 2);
+    expect(r3Dc.scale[1] / r1Sc.scale[1]).toBeCloseTo(2.0, 2);
+
+    // Within Round 4 (mixed SC + HDC + DC), taller stitches scale higher and sit higher along Y
+    const r4 = stitches.filter((s) => s.roundIndex === 3);
+    const mixedSc = r4.find((s) => s.stitchKind === "SC")!;
+    const mixedHdc = r4.find((s) => s.stitchKind === "HDC")!;
+    const mixedDc = r4.find((s) => s.stitchKind === "DC")!;
+
+    expect(mixedHdc.scale[1] / mixedSc.scale[1]).toBeCloseTo(1.5, 2);
+    expect(mixedDc.scale[1] / mixedSc.scale[1]).toBeCloseTo(2.0, 2);
+    expect(mixedDc.position[1]).toBeGreaterThan(mixedHdc.position[1]);
+    expect(mixedHdc.position[1]).toBeGreaterThan(mixedSc.position[1]);
+  });
 });

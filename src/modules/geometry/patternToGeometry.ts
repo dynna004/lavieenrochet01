@@ -14,10 +14,11 @@
  *    - Jika pola mencampur `Round` dan `Row`, `Round` tetap dirender dengan status `"partial"`
  *      disertai peringatan bahwa bagian `Row` dilewati.
  */
-import type { PatternDocument, PatternNode } from "../pattern-domain";
+import type { PatternDocument, PatternNode, StitchKind } from "../pattern-domain";
 import { validatePatternDocument, type RoundValidationMetrics } from "../pattern-validator";
 import type {
   CrossSectionRing,
+  ExpandedStitchOperation,
   ExpandedStitchOpKind,
   GeometryProfileOptions,
   PartGeometryData,
@@ -27,6 +28,24 @@ import type {
 const DEFAULT_STITCH_WIDTH = 0.18;
 const DEFAULT_STITCH_HEIGHT = 0.215;
 const DEFAULT_RADIAL_SEGMENTS = 48;
+
+/**
+ * Rasio tinggi tiap jenis stitch crochet (US terms) relatif terhadap Single Crochet (`SC = 1.0`):
+ * - `SL_ST` (Slip Stitch): ~0.4× — sangat pendek (biasanya untuk penyambungan/tepian rapat)
+ * - `SC` (Single Crochet): 1.0× — patokan dasar amigurumi
+ * - `HDC` (Half Double Crochet): 1.5× — sekitar 1,5× tinggi SC
+ * - `DC` (Double Crochet): 2.0× — sekitar 2× tinggi SC
+ */
+export const STITCH_HEIGHT_MULTIPLIER: Record<StitchKind, number> = {
+  SL_ST: 0.4,
+  SC: 1.0,
+  HDC: 1.5,
+  DC: 2.0,
+};
+
+export function getStitchHeightMultiplier(kind: StitchKind): number {
+  return STITCH_HEIGHT_MULTIPLIER[kind] ?? 1.0;
+}
 /**
  * Rasio ketinggian minimal saat `+6 SC` (atau lebih) per round pada lingkaran datar murni:
  * dalam rajutan amigurumi nyata, menambah +6 SC per round (`dr ≈ 6 * w / (2*PI)`)
@@ -62,36 +81,54 @@ function smoothProfileChaikin(points: [number, number][], passes = 2): [number, 
 
 /**
  * Menguraikan isi 1 Round (termasuk blok Repeat) menjadi urutan operasi stitch individual
- * agar lapisan 3D tahu persis stitch mana yang `normal` (1→1), `increase` (1→2 melebar),
- * atau `decrease` (2→1 menyempit).
+ * lengkap dengan jenis stitch (`SC`, `HDC`, `DC`, `SL_ST`) dan rasio tingginya agar lapisan 3D
+ * tahu persis mana `normal` (1→1), `increase` (1→2 melebar), `decrease` (2→1 menyempit),
+ * serta seberapa tinggi masing-masing stitch.
  */
-function expandRoundOperations(nodes: PatternNode[], depth = 0): ExpandedStitchOpKind[] {
+function expandRoundStitchOperations(nodes: PatternNode[], depth = 0): ExpandedStitchOperation[] {
   if (depth > 6) {
     return [];
   }
 
-  const ops: ExpandedStitchOpKind[] = [];
+  const ops: ExpandedStitchOperation[] = [];
   for (const node of nodes) {
     switch (node.type) {
       case "stitch":
         if (node.kind !== "SL_ST") {
+          const heightMultiplier = getStitchHeightMultiplier(node.kind);
           for (let i = 0; i < node.count; i += 1) {
-            ops.push("normal");
+            ops.push({
+              opKind: "normal",
+              stitchKind: node.kind,
+              heightMultiplier,
+            });
           }
         }
         break;
-      case "increase":
+      case "increase": {
+        const heightMultiplier = getStitchHeightMultiplier(node.stitch);
         for (let i = 0; i < node.count; i += 1) {
-          ops.push("increase");
+          ops.push({
+            opKind: "increase",
+            stitchKind: node.stitch,
+            heightMultiplier,
+          });
         }
         break;
-      case "decrease":
+      }
+      case "decrease": {
+        const heightMultiplier = getStitchHeightMultiplier(node.stitch);
         for (let i = 0; i < node.count; i += 1) {
-          ops.push("decrease");
+          ops.push({
+            opKind: "decrease",
+            stitchKind: node.stitch,
+            heightMultiplier,
+          });
         }
         break;
+      }
       case "repeat": {
-        const inner = expandRoundOperations(node.children, depth + 1);
+        const inner = expandRoundStitchOperations(node.children, depth + 1);
         for (let t = 0; t < node.times; t += 1) {
           ops.push(...inner);
         }
@@ -102,6 +139,26 @@ function expandRoundOperations(nodes: PatternNode[], depth = 0): ExpandedStitchO
     }
   }
   return ops;
+}
+
+/**
+ * Menghitung rata-rata rasio tinggi stitch di dalam satu round berdasarkan jumlah stitch hasil
+ * (`increase` menghasilkan 2 stitch, sedangkan `normal` dan `decrease` menghasilkan 1 stitch).
+ */
+function computeRoundAverageHeightMultiplier(ops: ExpandedStitchOperation[]): number {
+  if (ops.length === 0) {
+    return 1.0;
+  }
+
+  let weightedSum = 0;
+  let totalProduced = 0;
+  for (const op of ops) {
+    const weight = op.opKind === "increase" ? 2 : 1;
+    weightedSum += op.heightMultiplier * weight;
+    totalProduced += weight;
+  }
+
+  return totalProduced > 0 ? weightedSum / totalProduced : 1.0;
 }
 
 /**
@@ -220,7 +277,7 @@ function computeRoundChangeShare(
 
 function buildLatheProfile(
   circularRounds: RoundValidationMetrics[],
-  operationsByNodeId: Map<string, ExpandedStitchOpKind[]>,
+  stitchOpsByNodeId: Map<string, ExpandedStitchOperation[]>,
   colorByNodeId: Map<string, string>,
   stitchWidth: number,
   stitchHeight: number,
@@ -248,34 +305,47 @@ function buildLatheProfile(
   const isUniformCylinder =
     rawRadii.length >= 2 && Math.max(...rawRadii) - Math.min(...rawRadii) <= 0.02;
 
+  const roundHeightMultipliers = circularRounds.map((round) =>
+    computeRoundAverageHeightMultiplier(stitchOpsByNodeId.get(round.nodeId) ?? []),
+  );
+
   const rawRings: CrossSectionRing[] = [];
   let currentY = 0;
 
   for (let i = 0; i < circularRounds.length; i += 1) {
     const round = circularRounds[i];
     const radius = rawRadii[i];
-    const roundOps = operationsByNodeId.get(round.nodeId) ?? [];
+    const roundStitchOps = stitchOpsByNodeId.get(round.nodeId) ?? [];
+    const roundOps: ExpandedStitchOpKind[] = roundStitchOps.map((item) => item.opKind);
+    const roundHeightMultiplier = roundHeightMultipliers[i];
+    const roundStitchHeight = stitchHeight * roundHeightMultiplier;
 
     if (i > 0) {
       const prevRound = circularRounds[i - 1];
       const prevRadius = rawRadii[i - 1];
+      const prevHeightMultiplier = roundHeightMultipliers[i - 1];
       const dr = Math.abs(radius - prevRadius);
+
+      // Jarak pusat-ke-pusat antar round mempertimbangkan setengah tinggi round sebelumnya + setengah tinggi round ini
+      // sehingga transisi antar jenis stitch (mis. SC -> DC -> SC) menempel rapat tanpa celah atau tumpang tindih.
+      const segmentHeightMultiplier = 0.5 * (prevHeightMultiplier + roundHeightMultiplier);
+      const segmentStitchHeight = stitchHeight * segmentHeightMultiplier;
 
       let dy: number;
       if (dr <= 0.01) {
-        // Round tetap (100% SC tanpa INC/DEC): dinding naik tegak lurus penuh 1 tinggi stitch
-        dy = stitchHeight;
+        // Round tetap tanpa INC/DEC: dinding naik tegak lurus penuh sesuai tinggi efektif stitch
+        dy = segmentStitchHeight;
       } else {
-        // 1. Komponen perubahan keliling (`dr` vs +6 SC/round):
-        //    +3 SC/round -> baseVertical tinggi (kerucut)
-        //    +6 SC/round atau lebih -> baseVertical = 0 (dasar cakram)
-        const drRatio = Math.min(1, dr / flatCircleDr);
+        // 1. Komponen perubahan keliling (`dr` vs laju cakram datar):
+        //    SC (~1.0x) mendatar di +6 st/round, HDC (~1.5x) di +9 st/round, DC (~2.0x) di +12 st/round.
+        const roundFlatCircleDr = flatCircleDr * roundHeightMultiplier;
+        const drRatio = Math.min(1, dr / Math.max(roundFlatCircleDr, 0.001));
         const baseVertical = Math.sqrt(Math.max(0, 1 - drRatio * drRatio));
 
-        // 2. Rasio SC vs INC/DEC di dalam round ini:
-        //    - Banyak INC (mis. 6 INC, 0 SC -> scShare = 0)        -> MENDATAR (flat)
-        //    - Seimbang (mis. (SC, INC) x6 -> scShare = 0.50)      -> mulai melengkung halus
-        //    - Lebih banyak SC (mis. (2 SC, INC) / (3 SC, INC))    -> semakin MEMANGKOK!
+        // 2. Rasio stitch normal vs INC/DEC di dalam round ini:
+        //    - Banyak INC (mis. 6 INC, 0 SC -> normalShare = 0)        -> MENDATAR (flat)
+        //    - Seimbang (mis. (SC, INC) x6 -> normalShare = 0.50)      -> mulai melengkung halus
+        //    - Lebih banyak stitch normal (mis. (2 SC, INC))           -> semakin MEMANGKOK!
         const changeShare = computeRoundChangeShare(
           roundOps,
           prevRound.calculatedCount,
@@ -289,7 +359,7 @@ function buildLatheProfile(
           baseVertical,
           scCuppingFactor,
         );
-        const dyLocal = stitchHeight * localVerticalFactor;
+        const dyLocal = segmentStitchHeight * localVerticalFactor;
 
         if (isClosedOrClosing) {
           // Untuk bentuk tertutup berisi dakron (bola/oval), gabungkan lembut dengan kelengkungan bola
@@ -300,7 +370,7 @@ function buildLatheProfile(
           const hCurr = Math.sqrt(
             Math.max(0, maxRawRadius * maxRawRadius - Math.min(radius, maxRawRadius) ** 2),
           );
-          const dySphere = Math.min(stitchHeight * 0.96, Math.abs(hPrev - hCurr));
+          const dySphere = Math.min(segmentStitchHeight * 0.96, Math.abs(hPrev - hCurr));
           dy = Math.max(dyLocal, dyLocal * 0.3 + dySphere * 0.7);
         } else {
           dy = dyLocal;
@@ -317,6 +387,9 @@ function buildLatheProfile(
       stitchCount: round.calculatedCount,
       sourceType: "round",
       operations: roundOps,
+      stitchOperations: roundStitchOps,
+      averageHeightMultiplier: Number(roundHeightMultiplier.toFixed(4)),
+      effectiveStitchHeight: Number(roundStitchHeight.toFixed(4)),
       color: colorByNodeId.get(round.nodeId),
     });
   }
@@ -340,9 +413,11 @@ function buildLatheProfile(
   const lastRing = relaxedRings[relaxedRings.length - 1];
 
   // Tutup ujung bawah (Magic Ring) secara RATA tangen horizontal agar pusat tidak pernah runcing/kerucut!
+  const firstStitchHeight = firstRing.effectiveStitchHeight ?? stitchHeight;
+  const lastStitchHeight = lastRing.effectiveStitchHeight ?? stitchHeight;
   const shouldCloseBottom = firstRound.startsWithMagicRing || firstRound.calculatedCount <= 8;
   if (shouldCloseBottom) {
-    const bottomDrop = isClosedOrClosing ? stitchHeight * 0.09 : stitchHeight * 0.04;
+    const bottomDrop = isClosedOrClosing ? firstStitchHeight * 0.09 : firstStitchHeight * 0.04;
     const bottomY = firstRing.y - bottomDrop;
     rawPoints.push([0, bottomY]);
     rawPoints.push([firstRing.radius * 0.55, bottomY]);
@@ -351,10 +426,10 @@ function buildLatheProfile(
   // Untuk pola 1 round saja, beri ketebalan empuk minimal agar terlihat seperti cakram rajutan
   if (relaxedRings.length === 1) {
     rawPoints.push([firstRing.radius, firstRing.y]);
-    rawPoints.push([firstRing.radius, firstRing.y + stitchHeight * 0.35]);
+    rawPoints.push([firstRing.radius, firstRing.y + firstStitchHeight * 0.35]);
     if (shouldCloseBottom) {
-      rawPoints.push([firstRing.radius * 0.55, firstRing.y + stitchHeight * 0.4]);
-      rawPoints.push([0, firstRing.y + stitchHeight * 0.4]);
+      rawPoints.push([firstRing.radius * 0.55, firstRing.y + firstStitchHeight * 0.4]);
+      rawPoints.push([0, firstRing.y + firstStitchHeight * 0.4]);
     }
   } else {
     for (let idx = 0; idx < relaxedRings.length; idx += 1) {
@@ -375,7 +450,7 @@ function buildLatheProfile(
     lastRound.calculatedCount <= 8 &&
     lastRing.radius < maxRadius - 0.01;
   if (narrowedAtTop) {
-    const topRise = isClosedOrClosing ? stitchHeight * 0.09 : stitchHeight * 0.04;
+    const topRise = isClosedOrClosing ? lastStitchHeight * 0.09 : lastStitchHeight * 0.04;
     const topY = lastRing.y + topRise;
     rawPoints.push([lastRing.radius * 0.55, topY]);
     rawPoints.push([0, topY]);
@@ -389,12 +464,12 @@ function buildLatheProfile(
       const segLen = Math.max(0.001, Math.hypot(lastDr, lastDy));
       rawPoints.push([
         lastRing.radius + (lastDr / segLen) * (stitchWidth * 0.16),
-        lastRing.y + (lastDy / segLen) * (stitchHeight * 0.12),
+        lastRing.y + (lastDy / segLen) * (lastStitchHeight * 0.12),
       ]);
     } else {
       // Mangkok / silinder berdinding tegak: bibir gulung tumpul membulat
-      rawPoints.push([lastRing.radius * 0.97, lastRing.y + stitchHeight * 0.14]);
-      rawPoints.push([lastRing.radius * 0.91, lastRing.y + stitchHeight * 0.16]);
+      rawPoints.push([lastRing.radius * 0.97, lastRing.y + lastStitchHeight * 0.14]);
+      rawPoints.push([lastRing.radius * 0.91, lastRing.y + lastStitchHeight * 0.16]);
     }
   }
 
@@ -489,11 +564,11 @@ export function generateGeometryFromPattern(
     };
   }
 
-  const operationsByNodeId = new Map<string, ExpandedStitchOpKind[]>();
+  const stitchOpsByNodeId = new Map<string, ExpandedStitchOperation[]>();
   const colorByNodeId = new Map<string, string>();
   for (const node of document.instructions) {
     if (node.type === "round") {
-      operationsByNodeId.set(node.id, expandRoundOperations(node.children));
+      stitchOpsByNodeId.set(node.id, expandRoundStitchOperations(node.children));
       if (node.color) {
         colorByNodeId.set(node.id, node.color);
       }
@@ -502,7 +577,7 @@ export function generateGeometryFromPattern(
 
   const profile = buildLatheProfile(
     circularRounds,
-    operationsByNodeId,
+    stitchOpsByNodeId,
     colorByNodeId,
     stitchWidth,
     stitchHeight,

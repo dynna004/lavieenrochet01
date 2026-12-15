@@ -17,10 +17,18 @@
  *    - `decrease` (DEC): 2 stitch induk -> **1 stitch anak** di tengah keduanya dengan pangkal
  *      sedikit lebih lebar untuk menyatukan 2 stitch menjadi 1.
  */
-import type { CrossSectionRing, ExpandedStitchOpKind, PartGeometryData } from "./types";
+import type { StitchKind } from "../pattern-domain";
+import type {
+  CrossSectionRing,
+  ExpandedStitchOperation,
+  ExpandedStitchOpKind,
+  PartGeometryData,
+} from "./types";
 
 export const MAX_STITCH_INSTANCES_PER_PART = 3600;
 const INC_FAN_RADIANS = 0.17;
+const DEFAULT_BASE_STITCH_HEIGHT = 0.215;
+const BASE_V_STITCH_GEOMETRY_HEIGHT = 0.19;
 
 export interface StitchInstanceData {
   position: [number, number, number];
@@ -30,12 +38,14 @@ export interface StitchInstanceData {
   tiltX: number;
   /** Sudut mekar menyamping: ±0.17 rad untuk pasangan 2 stitch milik 1 INC, 0 untuk SC/DEC. */
   fanZ: number;
-  /** Skala [lebar, tinggi, tebal] menyesuaikan kerapatan stitch di keliling round. */
+  /** Skala [lebar, tinggi, tebal] menyesuaikan kerapatan & jenis tinggi stitch (SC/HDC/DC/SL_ST). */
   scale: [number, number, number];
   /** Indeks round 0-based (dipakai untuk variasi warna tipis antar-round & growth slider). */
   roundIndex: number;
   /** Jenis operasi asal stitch ini ("normal", "increase", atau "decrease"). */
   opKind: ExpandedStitchOpKind;
+  /** Jenis stitch crochet asal ("SC", "HDC", "DC", atau "SL_ST"). */
+  stitchKind: StitchKind;
   /** Indeks stitch induk pada round sebelumnya (untuk pelacakan sambungan 1→2 INC & 2→1 DEC). */
   parentIndex: number;
   /** Warna benang khusus untuk round ini (opsional; kosong = pakai warna dasar part). */
@@ -160,15 +170,40 @@ export function generateStitchInstances(
     const arcPerStitch = circumference / count;
     const stitchWidthScale = Math.min(Math.max(arcPerStitch / 0.16, 0.58), 1.4);
 
-    const verticalStep =
-      rIdx > 0 ? Math.hypot(ring.radius - rings[rIdx - 1].radius, ring.y - rings[rIdx - 1].y) : 0.2;
-    const stitchHeightScale = Math.min(Math.max(verticalStep / 0.19, 0.72), 1.35);
+    const ringAvgMultiplier = Math.max(ring.averageHeightMultiplier ?? 1.0, 0.01);
+    const currEffectiveHeight = ring.effectiveStitchHeight ?? DEFAULT_BASE_STITCH_HEIGHT;
+    let baseStitchLength = currEffectiveHeight;
+    if (rIdx > 0) {
+      const segmentHypot = Math.hypot(
+        ring.radius - rings[rIdx - 1].radius,
+        ring.y - rings[rIdx - 1].y,
+      );
+      const prevEffectiveHeight =
+        rings[rIdx - 1].effectiveStitchHeight ?? DEFAULT_BASE_STITCH_HEIGHT;
+      const expectedPairStep = 0.5 * (prevEffectiveHeight + currEffectiveHeight);
+      const compressionRatio = Math.min(
+        Math.max(segmentHypot / Math.max(expectedPairStep, 0.001), 0.72),
+        1.2,
+      );
+      baseStitchLength = currEffectiveHeight * compressionRatio;
+    }
 
-    const operations: ExpandedStitchOpKind[] =
-      ring.operations.length > 0 ? ring.operations : Array(count).fill("normal");
+    const stitchOperations: ExpandedStitchOperation[] =
+      ring.stitchOperations && ring.stitchOperations.length > 0
+        ? ring.stitchOperations
+        : (ring.operations.length > 0 ? ring.operations : Array(count).fill("normal")).map(
+            (opKind): ExpandedStitchOperation => ({
+              opKind,
+              stitchKind: "SC",
+              heightMultiplier: 1.0,
+            }),
+          );
 
     // Hitung total stitch yang akan dihasilkan oleh daftar operasi round ini
-    const expectedProduced = operations.reduce((sum, op) => sum + (op === "increase" ? 2 : 1), 0);
+    const expectedProduced = stitchOperations.reduce(
+      (sum, op) => sum + (op.opKind === "increase" ? 2 : 1),
+      0,
+    );
     const totalOut = Math.max(1, expectedProduced);
     const stepAngle = (Math.PI * 2) / totalOut;
     const spiralOffset = (rIdx % 2) * (stepAngle * 0.35);
@@ -177,8 +212,21 @@ export function generateStitchInstances(
     let parentCursor = 0;
     let outCursor = 0;
 
-    for (const op of operations) {
-      if (op === "increase") {
+    for (const op of stitchOperations) {
+      const relativeHeight = op.heightMultiplier / ringAvgMultiplier;
+      const stitchLength = baseStitchLength * relativeHeight;
+      const stitchHeightScale = Math.min(
+        Math.max(stitchLength / BASE_V_STITCH_GEOMETRY_HEIGHT, 0.72 * op.heightMultiplier),
+        1.35 * op.heightMultiplier,
+      );
+
+      // Pada round campuran (mis. SC + HDC + DC), sejajarkan pangkal semua stitch di dasar round
+      // agar stitch lebih tinggi (HDC/DC) menjulang ke atas mengikuti arah permukaan.
+      const halfDelta = (stitchLength - baseStitchLength) * 0.5;
+      const effectiveRadius = Math.max(0, ring.radius + halfDelta * Math.sin(tiltX));
+      const effectiveY = Number((ring.y + halfDelta * Math.cos(tiltX)).toFixed(4));
+
+      if (op.opKind === "increase") {
         // 1 stitch induk di bawah -> 2 stitch anak yang mekar ke kiri & kanan membentuk V melebar
         const parentIdx = parentCursor;
         const uniformLeft = (outCursor / totalOut) * Math.PI * 2 + spiralOffset;
@@ -210,12 +258,12 @@ export function generateStitchInstances(
             return instances;
           }
 
-          const x = Math.cos(entry.angle) * ring.radius;
-          const z = Math.sin(entry.angle) * ring.radius;
+          const x = Math.cos(entry.angle) * effectiveRadius;
+          const z = Math.sin(entry.angle) * effectiveRadius;
           currentAngles.push(entry.angle);
 
           instances.push({
-            position: [Number(x.toFixed(4)), ring.y, Number(z.toFixed(4))],
+            position: [Number(x.toFixed(4)), effectiveY, Number(z.toFixed(4))],
             rotationY: Number((-entry.angle + Math.PI / 2).toFixed(4)),
             tiltX: Number(tiltX.toFixed(4)),
             fanZ: entry.fanZ,
@@ -226,6 +274,7 @@ export function generateStitchInstances(
             ],
             roundIndex: rIdx,
             opKind: "increase",
+            stitchKind: op.stitchKind,
             parentIndex: parentIdx,
             color: ring.color,
           });
@@ -233,7 +282,7 @@ export function generateStitchInstances(
 
         parentCursor += 1;
         outCursor += 2;
-      } else if (op === "decrease") {
+      } else if (op.opKind === "decrease") {
         // 2 stitch induk di bawah -> menyatu menjadi 1 stitch anak di tengahnya
         if (instances.length >= MAX_STITCH_INSTANCES_PER_PART) {
           return instances;
@@ -241,12 +290,12 @@ export function generateStitchInstances(
 
         const parentIdx = parentCursor;
         const angle = (outCursor / totalOut) * Math.PI * 2 + spiralOffset;
-        const x = Math.cos(angle) * ring.radius;
-        const z = Math.sin(angle) * ring.radius;
+        const x = Math.cos(angle) * effectiveRadius;
+        const z = Math.sin(angle) * effectiveRadius;
         currentAngles.push(angle);
 
         instances.push({
-          position: [Number(x.toFixed(4)), ring.y, Number(z.toFixed(4))],
+          position: [Number(x.toFixed(4)), effectiveY, Number(z.toFixed(4))],
           rotationY: Number((-angle + Math.PI / 2).toFixed(4)),
           tiltX: Number(tiltX.toFixed(4)),
           fanZ: 0,
@@ -257,6 +306,7 @@ export function generateStitchInstances(
           ],
           roundIndex: rIdx,
           opKind: "decrease",
+          stitchKind: op.stitchKind,
           parentIndex: parentIdx,
           color: ring.color,
         });
@@ -264,19 +314,19 @@ export function generateStitchInstances(
         parentCursor += 2;
         outCursor += 1;
       } else {
-        // Stitch normal (SC / HDC / DC): 1 induk -> 1 anak lurus
+        // Stitch normal (SC / HDC / DC): 1 induk -> 1 anak lurus dengan tinggi sesuai jenis stitch
         if (instances.length >= MAX_STITCH_INSTANCES_PER_PART) {
           return instances;
         }
 
         const parentIdx = parentCursor;
         const angle = (outCursor / totalOut) * Math.PI * 2 + spiralOffset;
-        const x = Math.cos(angle) * ring.radius;
-        const z = Math.sin(angle) * ring.radius;
+        const x = Math.cos(angle) * effectiveRadius;
+        const z = Math.sin(angle) * effectiveRadius;
         currentAngles.push(angle);
 
         instances.push({
-          position: [Number(x.toFixed(4)), ring.y, Number(z.toFixed(4))],
+          position: [Number(x.toFixed(4)), effectiveY, Number(z.toFixed(4))],
           rotationY: Number((-angle + Math.PI / 2).toFixed(4)),
           tiltX: Number(tiltX.toFixed(4)),
           fanZ: 0,
@@ -287,6 +337,7 @@ export function generateStitchInstances(
           ],
           roundIndex: rIdx,
           opKind: "normal",
+          stitchKind: op.stitchKind,
           parentIndex: parentIdx,
           color: ring.color,
         });

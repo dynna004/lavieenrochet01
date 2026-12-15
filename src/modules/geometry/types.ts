@@ -4,6 +4,7 @@
  * (`CrossSectionRing` dan `lathePoints`) yang nantinya dirender oleh `src/modules/scene/`.
  */
 import type { PartTransform } from "../parts";
+import type { StitchKind } from "../pattern-domain";
 
 /** Status kesiapan geometri untuk 1 bagian atau keseluruhan scene. */
 export type GeometryStatus = "empty" | "ready" | "partial" | "unsupported" | "error";
@@ -24,6 +25,14 @@ export type ShapeClassification =
 /** Jenis operasi per stitch yang diekspansi dalam 1 Round untuk sambungan 3D akurat. */
 export type ExpandedStitchOpKind = "normal" | "increase" | "decrease";
 
+/** Detail operasi stitch individual termasuk jenis stitch (SC/HDC/DC/SL_ST) dan rasio tingginya. */
+export interface ExpandedStitchOperation {
+  opKind: ExpandedStitchOpKind;
+  stitchKind: StitchKind;
+  /** Rasio tinggi relatif terhadap SC (SL_ST: 0.4, SC: 1.0, HDC: 1.5, DC: 2.0). */
+  heightMultiplier: number;
+}
+
 /** Satu cincin penampang (cross-section) yang mewakili 1 Round pada sumbu vertikal Y. */
 export interface CrossSectionRing {
   roundNumber: number;
@@ -33,6 +42,12 @@ export interface CrossSectionRing {
   sourceType: "round" | "row";
   /** Urutan operasi stitch terurai (mis. ["normal", "increase", ...]) untuk pemetaan 1→2 INC & 2→1 DEC. */
   operations: ExpandedStitchOpKind[];
+  /** Detail operasi stitch terurai beserta jenis stitch & rasio tingginya untuk penskalaan 3D akurat. */
+  stitchOperations?: ExpandedStitchOperation[];
+  /** Rata-rata rasio tinggi stitch di round ini relatif terhadap SC (1.0 untuk SC, 1.5 HDC, 2.0 DC). */
+  averageHeightMultiplier?: number;
+  /** Tinggi efektif round dalam satuan unit scene (`stitchHeight * averageHeightMultiplier`). */
+  effectiveStitchHeight?: number;
   /** Warna benang khusus untuk round ini jika diatur pengguna; kosong berarti ikut warna part. */
   color?: string;
 }

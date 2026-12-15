@@ -228,4 +228,49 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
     expect(continuousAssembly.parts).toHaveLength(1);
     expect(continuousAssembly.parts[0].name).toBe("Continuous Pattern");
   });
+
+  it("scales cylinder height proportionally across SC (1.0x), HDC (1.5x), and DC (2.0x)", () => {
+    const scCylinder = generateGeometryFromPattern(
+      parseValid(
+        "Round 1: 18 SC (18)\nRound 2: 18 SC (18)\nRound 3: 18 SC (18)\nRound 4: 18 SC (18)",
+      ),
+    );
+    const hdcCylinder = generateGeometryFromPattern(
+      parseValid(
+        "Round 1: 18 HDC (18)\nRound 2: 18 HDC (18)\nRound 3: 18 HDC (18)\nRound 4: 18 HDC (18)",
+      ),
+    );
+    const dcCylinder = generateGeometryFromPattern(
+      parseValid(
+        "Round 1: 18 DC (18)\nRound 2: 18 DC (18)\nRound 3: 18 DC (18)\nRound 4: 18 DC (18)",
+      ),
+    );
+
+    expect(scCylinder.shapeClassification).toBe("cylinder");
+    expect(hdcCylinder.shapeClassification).toBe("cylinder");
+    expect(dcCylinder.shapeClassification).toBe("cylinder");
+
+    expect(scCylinder.rings[0].averageHeightMultiplier).toBe(1);
+    expect(hdcCylinder.rings[0].averageHeightMultiplier).toBe(1.5);
+    expect(dcCylinder.rings[0].averageHeightMultiplier).toBe(2);
+
+    expect(hdcCylinder.height / scCylinder.height).toBeCloseTo(1.5, 2);
+    expect(dcCylinder.height / scCylinder.height).toBeCloseTo(2.0, 2);
+  });
+
+  it("models DC flat-circle increases (+12 DC/round flat, while +6 DC/round cups higher than +6 SC)", () => {
+    const dcFlatDisc = generateGeometryFromPattern(
+      parseValid("Round 1: MR 12 DC (12)\nRound 2: 12 DC INC (24)"),
+    );
+    expect(dcFlatDisc.status).toBe("ready");
+    expect(dcFlatDisc.shapeClassification).toBe("disc");
+
+    const scSixInc = generateGeometryFromPattern(
+      parseValid("Round 1: MR 6 SC (6)\nRound 2: 6 SC INC (12)\nRound 3: (SC, SC INC) x6 (18)"),
+    );
+    const dcSixInc = generateGeometryFromPattern(
+      parseValid("Round 1: MR 6 DC (6)\nRound 2: 6 DC INC (12)\nRound 3: (DC, DC INC) x6 (18)"),
+    );
+    expect(dcSixInc.height).toBeGreaterThan(scSixInc.height * 1.7);
+  });
 });

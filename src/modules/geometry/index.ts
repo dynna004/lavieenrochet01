@@ -1,5 +1,10 @@
 export { buildSceneAssembly } from "./buildSceneAssembly";
-export { classifyRingProfile, generateGeometryFromPattern } from "./patternToGeometry";
+export {
+  classifyRingProfile,
+  generateGeometryFromPattern,
+  getStitchHeightMultiplier,
+  STITCH_HEIGHT_MULTIPLIER,
+} from "./patternToGeometry";
 export {
   generateStitchInstances,
   MAX_STITCH_INSTANCES_PER_PART,
@@ -8,6 +13,7 @@ export {
 } from "./stitchInstances";
 export type {
   CrossSectionRing,
+  ExpandedStitchOperation,
   ExpandedStitchOpKind,
   GeometryProfileOptions,
   GeometryStatus,
