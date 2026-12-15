@@ -35,6 +35,11 @@ interface WorkspaceViewProps {
   activePartId: string | null;
   saveStatus: SaveStatus;
   saveError: { message: string; recoveryHint: string } | null;
+  canUndo: boolean;
+  canRedo: boolean;
+  historyRevision: number;
+  onUndo: () => void;
+  onRedo: () => void;
   onBackToDashboard: () => void;
   onSaveNow: () => Promise<void>;
   onRenameProject: (name: string) => void;
@@ -66,11 +71,49 @@ const SAVE_STATUS_STYLE: Record<SaveStatus, string> = {
   error: "border-red-300 bg-red-50 text-red-800",
 };
 
+function isEditableTextTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+
+  if (target.isContentEditable || target.closest(".monaco-editor")) {
+    return true;
+  }
+
+  const tagName = target.tagName.toLowerCase();
+  if (tagName === "textarea") {
+    return true;
+  }
+
+  if (tagName === "input") {
+    const inputType = (target as HTMLInputElement).type.toLowerCase();
+    return ![
+      "button",
+      "checkbox",
+      "color",
+      "file",
+      "hidden",
+      "image",
+      "radio",
+      "range",
+      "reset",
+      "submit",
+    ].includes(inputType);
+  }
+
+  return false;
+}
+
 export function WorkspaceView({
   project,
   activePartId,
   saveStatus,
   saveError,
+  canUndo,
+  canRedo,
+  historyRevision,
+  onUndo,
+  onRedo,
   onBackToDashboard,
   onSaveNow,
   onRenameProject,
@@ -115,7 +158,13 @@ export function WorkspaceView({
       targetKey,
       canonicalDocument: activePattern,
       onCommitDocument: onUpdateActivePattern,
+      externalResetRevision: historyRevision,
     });
+
+  useEffect(() => {
+    setTitleDraft(project.name);
+    setIsEditingTitle(false);
+  }, [project.name, historyRevision]);
 
   const validation = useMemo(
     () => typeScriptPatternEngine.validate(syncState.canonicalDocument),
@@ -152,19 +201,44 @@ export function WorkspaceView({
     setEditorMode(nextMode);
   };
 
-  // Pintasan keyboard Ctrl+S / Cmd+S untuk menyimpan segera dari mana saja di Workspace
+  // Pintasan keyboard Workspace: Ctrl/Cmd+S (Save), Ctrl/Cmd+Z (Undo), Ctrl+Y / Ctrl+Shift+Z (Redo)
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) {
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+      if (key === "s") {
         event.preventDefault();
         flushTextDraft();
         void onSaveNow();
+        return;
+      }
+
+      if (isEditableTextTarget(event.target)) {
+        return;
+      }
+
+      if (key === "z" && !event.shiftKey) {
+        if (canUndo) {
+          event.preventDefault();
+          onUndo();
+        }
+        return;
+      }
+
+      if ((key === "z" && event.shiftKey) || (key === "y" && !event.shiftKey)) {
+        if (canRedo) {
+          event.preventDefault();
+          onRedo();
+        }
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [flushTextDraft, onSaveNow]);
+  }, [canRedo, canUndo, flushTextDraft, onRedo, onSaveNow, onUndo]);
 
   const handleLoadSampleSphere = () => {
     const parsed = typeScriptPatternEngine.parse(
@@ -308,6 +382,28 @@ export function WorkspaceView({
         </div>
 
         <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-1" role="group" aria-label="History controls">
+            <button
+              type="button"
+              onClick={onUndo}
+              disabled={!canUndo}
+              title="Undo (Ctrl+Z)"
+              aria-label="Undo"
+              className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-800 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              ↶ Undo
+            </button>
+            <button
+              type="button"
+              onClick={onRedo}
+              disabled={!canRedo}
+              title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
+              aria-label="Redo"
+              className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-800 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              ↷ Redo
+            </button>
+          </div>
           <span
             aria-live="polite"
             className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${SAVE_STATUS_STYLE[saveStatus]}`}

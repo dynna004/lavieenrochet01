@@ -34,6 +34,16 @@ import {
   type CorruptedRecordNotice,
   type ProjectRepository,
 } from "../modules/storage";
+import {
+  canRedo,
+  canUndo,
+  createHistory,
+  pushHistory,
+  redoHistory,
+  replacePresent,
+  undoHistory,
+  type HistoryState,
+} from "../shared";
 
 interface AppProps {
   repository?: ProjectRepository;
@@ -42,6 +52,18 @@ interface AppProps {
 interface UiStorageError {
   message: string;
   recoveryHint: string;
+}
+
+interface WorkspaceSnapshot {
+  project: Project;
+  activePartId: string | null;
+}
+
+function resolveValidPartId(project: Project, candidatePartId: string | null): string | null {
+  if (candidatePartId && project.parts.some((part) => part.id === candidatePartId)) {
+    return candidatePartId;
+  }
+  return project.parts[0]?.id ?? null;
 }
 
 function toUiStorageError(error: unknown, fallbackMessage: string): UiStorageError {
@@ -69,6 +91,11 @@ export function App({ repository }: AppProps) {
 
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [activePartId, setActivePartId] = useState<string | null>(null);
+  const [workspaceHistory, setWorkspaceHistory] = useState<HistoryState<WorkspaceSnapshot> | null>(
+    null,
+  );
+  const workspaceHistoryRef = useRef<HistoryState<WorkspaceSnapshot> | null>(null);
+  const [historyRevision, setHistoryRevision] = useState(0);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [saveError, setSaveError] = useState<UiStorageError | null>(null);
   // Mencegah pemanggilan setState jika komponen sudah unmount saat Promise storage selesai
@@ -130,13 +157,50 @@ export function App({ repository }: AppProps) {
     [repo],
   );
 
+  const resetWorkspaceHistory = useCallback((project: Project | null, partId: string | null) => {
+    const nextHistory = project
+      ? createHistory<WorkspaceSnapshot>({
+          project,
+          activePartId: resolveValidPartId(project, partId),
+        })
+      : null;
+    workspaceHistoryRef.current = nextHistory;
+    setWorkspaceHistory(nextHistory);
+    setHistoryRevision(0);
+  }, []);
+
   const commitActiveProjectUpdate = useCallback(
-    (updater: (current: Project) => Project) => {
-      if (!activeProject) {
+    (
+      updater: (current: Project) => Project,
+      resolveNextActivePartId?: (
+        currentProject: Project,
+        nextProject: Project,
+        currentPartId: string | null,
+      ) => string | null,
+    ) => {
+      const currentHistory = workspaceHistoryRef.current;
+      if (!currentHistory) {
         return;
       }
 
-      const nextProject = updater(activeProject);
+      const currentProject = currentHistory.present.project;
+      const nextProject = updater(currentProject);
+      if (nextProject === currentProject) {
+        return;
+      }
+
+      const nextPartId = resolveNextActivePartId
+        ? resolveNextActivePartId(currentProject, nextProject, currentHistory.present.activePartId)
+        : resolveValidPartId(nextProject, currentHistory.present.activePartId);
+
+      const nextHistory = pushHistory(currentHistory, {
+        project: nextProject,
+        activePartId: nextPartId,
+      });
+
+      workspaceHistoryRef.current = nextHistory;
+      setWorkspaceHistory(nextHistory);
+      setActivePartId(nextPartId);
       setProjects((prev) =>
         prev
           .map((item) => (item.id === nextProject.id ? nextProject : item))
@@ -144,14 +208,70 @@ export function App({ repository }: AppProps) {
       );
       void persistProject(nextProject);
     },
-    [activeProject, persistProject],
+    [persistProject],
   );
+
+  const handleSelectPart = useCallback((partId: string) => {
+    setActivePartId(partId);
+    const currentHistory = workspaceHistoryRef.current;
+    if (currentHistory && currentHistory.present.activePartId !== partId) {
+      const updatedHistory = replacePresent(currentHistory, {
+        ...currentHistory.present,
+        activePartId: partId,
+      });
+      workspaceHistoryRef.current = updatedHistory;
+      setWorkspaceHistory(updatedHistory);
+    }
+  }, []);
+
+  const applyHistoryTransition = useCallback(
+    (transition: (history: HistoryState<WorkspaceSnapshot>) => HistoryState<WorkspaceSnapshot>) => {
+      const currentHistory = workspaceHistoryRef.current;
+      if (!currentHistory) {
+        return;
+      }
+
+      const nextHistory = transition(currentHistory);
+      if (nextHistory === currentHistory) {
+        return;
+      }
+
+      const restoredProject = touchProject(nextHistory.present.project);
+      const nextPartId = resolveValidPartId(restoredProject, nextHistory.present.activePartId);
+      const syncedHistory = replacePresent(nextHistory, {
+        project: restoredProject,
+        activePartId: nextPartId,
+      });
+
+      workspaceHistoryRef.current = syncedHistory;
+      setWorkspaceHistory(syncedHistory);
+      setActivePartId(nextPartId);
+      setHistoryRevision((prev) => prev + 1);
+      setProjects((prev) =>
+        prev
+          .map((item) => (item.id === restoredProject.id ? restoredProject : item))
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+      );
+      void persistProject(restoredProject);
+    },
+    [persistProject],
+  );
+
+  const handleUndo = useCallback(() => {
+    applyHistoryTransition(undoHistory);
+  }, [applyHistoryTransition]);
+
+  const handleRedo = useCallback(() => {
+    applyHistoryTransition(redoHistory);
+  }, [applyHistoryTransition]);
 
   const handleCreateProject = async (input: CreateProjectInput) => {
     const created = createProject(input);
+    const initialPartId = created.parts[0]?.id ?? null;
     setProjects((prev) => [created, ...prev]);
     setActiveProjectId(created.id);
-    setActivePartId(created.parts[0]?.id ?? null);
+    setActivePartId(initialPartId);
+    resetWorkspaceHistory(created, initialPartId);
     await persistProject(created);
   };
 
@@ -161,8 +281,10 @@ export function App({ repository }: AppProps) {
       return;
     }
 
+    const initialPartId = target.parts[0]?.id ?? null;
     setActiveProjectId(target.id);
-    setActivePartId(target.parts[0]?.id ?? null);
+    setActivePartId(initialPartId);
+    resetWorkspaceHistory(target, initialPartId);
     setSaveStatus("saved");
     setSaveError(null);
   };
@@ -199,6 +321,7 @@ export function App({ repository }: AppProps) {
       if (activeProjectId === projectId) {
         setActiveProjectId(null);
         setActivePartId(null);
+        resetWorkspaceHistory(null, null);
       }
       setDashboardError(null);
     } catch (error) {
@@ -207,77 +330,88 @@ export function App({ repository }: AppProps) {
   };
 
   const handleChangeConstructionMode = (mode: ConstructionMode) => {
-    commitActiveProjectUpdate((current) => switchConstructionMode(current, mode));
-    if (mode === "part-based" && activeProject && !activePartId) {
-      setActivePartId(activeProject.parts[0]?.id ?? null);
-    }
+    commitActiveProjectUpdate(
+      (current) => switchConstructionMode(current, mode),
+      (_prev, next, currentPartId) =>
+        mode === "part-based" ? resolveValidPartId(next, currentPartId) : currentPartId,
+    );
   };
 
   const handleAddPart = (name: string) => {
-    if (!activeProject) {
-      return;
-    }
-
-    const { parts, createdPart } = addPart(activeProject.parts, name);
-    setActivePartId(createdPart.id);
-    commitActiveProjectUpdate((current) =>
-      touchProject({
-        ...current,
-        parts,
-      }),
+    let createdPartId: string | null = null;
+    commitActiveProjectUpdate(
+      (current) => {
+        const { parts, createdPart } = addPart(current.parts, name);
+        createdPartId = createdPart.id;
+        return touchProject({
+          ...current,
+          parts,
+        });
+      },
+      () => createdPartId,
     );
   };
 
   const handleRenamePart = (partId: string, nextName: string) => {
-    commitActiveProjectUpdate((current) =>
-      touchProject({
+    commitActiveProjectUpdate((current) => {
+      const existing = current.parts.find((part) => part.id === partId);
+      if (existing && existing.name === nextName.trim()) {
+        return current;
+      }
+
+      return touchProject({
         ...current,
         parts: renamePart(current.parts, partId, nextName),
-      }),
-    );
+      });
+    });
   };
 
   /** Menduplikasi part (beserta pola & warna) dan langsung memilih salinan barunya. */
   const handleDuplicatePart = (partId: string) => {
-    if (!activeProject) {
-      return;
-    }
-
-    const result = duplicatePart(activeProject.parts, partId);
-    if (!result) {
-      return;
-    }
-
-    setActivePartId(result.duplicatedPart.id);
-    commitActiveProjectUpdate((current) =>
-      touchProject({
-        ...current,
-        parts: result.parts,
-      }),
+    let duplicatedPartId: string | null = null;
+    commitActiveProjectUpdate(
+      (current) => {
+        const result = duplicatePart(current.parts, partId);
+        if (!result) {
+          return current;
+        }
+        duplicatedPartId = result.duplicatedPart.id;
+        return touchProject({
+          ...current,
+          parts: result.parts,
+        });
+      },
+      (_prev, next, currentPartId) => duplicatedPartId ?? resolveValidPartId(next, currentPartId),
     );
   };
 
   const handleReorderPart = (partId: string, direction: "up" | "down") => {
-    commitActiveProjectUpdate((current) =>
-      touchProject({
+    commitActiveProjectUpdate((current) => {
+      const reordered = reorderPart(current.parts, partId, direction);
+      if (reordered === current.parts) {
+        return current;
+      }
+
+      return touchProject({
         ...current,
-        parts: reorderPart(current.parts, partId, direction),
-      }),
-    );
+        parts: reordered,
+      });
+    });
   };
 
   const handleRemovePart = (partId: string) => {
-    if (!activeProject) {
-      return;
-    }
-
-    const { parts, nextActivePartId } = removePart(activeProject.parts, partId, activePartId);
-    setActivePartId(nextActivePartId);
-    commitActiveProjectUpdate((current) =>
-      touchProject({
-        ...current,
-        parts,
-      }),
+    let nextSelectedPartId: string | null = null;
+    commitActiveProjectUpdate(
+      (current) => {
+        const currentPartId = workspaceHistoryRef.current?.present.activePartId ?? activePartId;
+        const { parts, nextActivePartId } = removePart(current.parts, partId, currentPartId);
+        nextSelectedPartId = nextActivePartId;
+        return touchProject({
+          ...current,
+          parts,
+        });
+      },
+      () => nextSelectedPartId,
     );
   };
 
@@ -342,14 +476,15 @@ export function App({ repository }: AppProps) {
           });
         }
 
-        if (!activePartId) {
+        const targetPartId = workspaceHistoryRef.current?.present.activePartId ?? activePartId;
+        if (!targetPartId) {
           return current;
         }
 
         return touchProject({
           ...current,
           parts: current.parts.map((part) =>
-            part.id === activePartId ? { ...part, pattern: nextPattern } : part,
+            part.id === targetPartId ? { ...part, pattern: nextPattern } : part,
           ),
         });
       });
@@ -364,19 +499,27 @@ export function App({ repository }: AppProps) {
         activePartId={activePartId}
         saveStatus={saveStatus}
         saveError={saveError}
+        canUndo={canUndo(workspaceHistory)}
+        canRedo={canRedo(workspaceHistory)}
+        historyRevision={historyRevision}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
         onBackToDashboard={() => {
           setActiveProjectId(null);
           setActivePartId(null);
+          resetWorkspaceHistory(null, null);
           setSaveError(null);
         }}
         onSaveNow={() => persistProject(activeProject)}
         onRenameProject={(name) =>
           commitActiveProjectUpdate((current) =>
-            updateProjectMetadata(current, name, current.description),
+            name.trim() === current.name
+              ? current
+              : updateProjectMetadata(current, name, current.description),
           )
         }
         onChangeConstructionMode={handleChangeConstructionMode}
-        onSelectPart={setActivePartId}
+        onSelectPart={handleSelectPart}
         onAddPart={handleAddPart}
         onRenamePart={handleRenamePart}
         onDuplicatePart={handleDuplicatePart}

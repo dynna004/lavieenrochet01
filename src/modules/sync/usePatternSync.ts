@@ -19,6 +19,8 @@ export interface UsePatternSyncOptions {
   canonicalDocument: PatternDocument;
   onCommitDocument: (nextDocument: PatternDocument) => void;
   debounceMs?: number;
+  /** Naikkan angka ini saat dokumen diubah dari luar editor (mis. Undo/Redo) agar draft disinkronkan ulang. */
+  externalResetRevision?: number;
 }
 
 export function usePatternSync({
@@ -26,6 +28,7 @@ export function usePatternSync({
   canonicalDocument,
   onCommitDocument,
   debounceMs = 180,
+  externalResetRevision = 0,
 }: UsePatternSyncOptions) {
   const [syncState, setSyncState] = useState<PatternSyncState>(() =>
     createInitialSyncState(targetKey, canonicalDocument),
@@ -34,6 +37,8 @@ export function usePatternSync({
   // Menyimpan referensi state & callback terbaru agar timer debounce tidak membaca data usang (stale closure)
   const stateRef = useRef(syncState);
   stateRef.current = syncState;
+
+  const lastResetRevisionRef = useRef(externalResetRevision);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onCommitRef = useRef(onCommitDocument);
@@ -46,15 +51,19 @@ export function usePatternSync({
     }
   }, []);
 
-  // Reset draft cleanly when switching to a different project or active part
+  // Reset draft cleanly when switching to a different project/part or after Undo/Redo
   useEffect(() => {
-    if (stateRef.current.targetKey !== targetKey) {
+    const targetChanged = stateRef.current.targetKey !== targetKey;
+    const revisionChanged = lastResetRevisionRef.current !== externalResetRevision;
+
+    if (targetChanged || revisionChanged) {
+      lastResetRevisionRef.current = externalResetRevision;
       clearPendingTimer();
       const next = createInitialSyncState(targetKey, canonicalDocument);
       stateRef.current = next;
       setSyncState(next);
     }
-  }, [targetKey, canonicalDocument, clearPendingTimer]);
+  }, [targetKey, canonicalDocument, externalResetRevision, clearPendingTimer]);
 
   useEffect(() => clearPendingTimer, [clearPendingTimer]);
 
