@@ -724,14 +724,14 @@ function buildLatheProfile(
         const hasBalancedBend = incMag > 0 && decMag > 0;
         const isPureIncFlare = incMag > 0 && decMag === 0 && uncinchedRadius > prevUncinchedRadius;
 
-        const bulgeMultiplier = isPureIncFlare ? 1.48 : 0.95;
+        const bulgeMultiplier = isPureIncFlare ? 1.33 : 0.95;
         const rawBulgeScale = (stitchWidth / (2 * Math.PI)) * bulgeMultiplier;
         let bulgeX = asymmetry.netX * rawBulgeScale;
         let bulgeZ = asymmetry.netZ * rawBulgeScale;
 
-        // Untuk pure INC flare, izinkan pergeseran hingga ~0.95 * dr agar sisi SC tetap rata dengan round atas/bawahnya
+        // Untuk pure INC flare, batasi pergeseran ~0.86 * dr agar pantat menonjol bulat padat (tidak terlalu lonjong)
         const maxLocalShift = isPureIncFlare
-          ? Math.min(Math.max(radius, prevRadius) * 0.45, dr * 0.96 + segmentStitchHeight * 0.35)
+          ? Math.min(Math.max(radius, prevRadius) * 0.4, dr * 0.86 + segmentStitchHeight * 0.31)
           : Math.min(Math.max(radius, prevRadius) * 0.36, dr * 0.92 + segmentStitchHeight * 0.48);
         const bulgeMag = Math.hypot(bulgeX, bulgeZ);
         if (bulgeMag > maxLocalShift && bulgeMag > 0.0001) {
@@ -949,7 +949,7 @@ function buildLatheProfile(
     const nextCount = circularRounds[idx + 1].calculatedCount;
     const isSteadyWall = currCount === prevCount && currCount === nextCount;
 
-    // Efek gembul dakron halus (+5%) khusus pada bagian dinding terlebar di bentuk tertutup berisi dakron
+    // Efek gembul dakron halus (+3%) khusus pada bagian dinding terlebar di bentuk tertutup berisi dakron
     if (isSteadyWall) {
       if (
         isClosedOrClosing &&
@@ -958,7 +958,7 @@ function buildLatheProfile(
       ) {
         return {
           ...ring,
-          radius: ring.radius * 1.05,
+          radius: ring.radius * 1.03,
         };
       }
       return ring;
