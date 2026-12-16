@@ -33,7 +33,7 @@ const DEFAULT_RADIAL_SEGMENTS = 48;
  * dalam amigurumi nyata, pangkal 6 stitch pada MR & penutup akhir ditarik rapat menyatu di pusat (r = 0),
  * sehingga titik tengah stitch berada di ~0.56× radius keliling biasa (r ≈ 0.096 untuk 6 SC, bukan 0.172).
  */
-const POLE_CINCH_FACTOR = 0.56;
+const POLE_CINCH_FACTOR = 0.6;
 /** Ambang noise vektor asimetri agar pola simetris seperti `(SC, INC) x6` selalu tepat 0. */
 const ASYMMETRY_EPSILON = 0.05;
 /** Batas kemiringan sumbu kumulatif agar tekukan tetap halus dan tidak terlipat menembus diri sendiri. */
@@ -652,7 +652,10 @@ function buildLatheProfile(
           uncinchedRadius > prevUncinchedRadius + 0.01 && dr > roundFlatCircleDr * 1.08;
 
         const localVerticalFactor = isSuddenLargeFlare
-          ? Math.max(FLAT_CIRCLE_MIN_VERTICAL_RATIO, Math.min(0.48, scCuppingFactor * 0.78))
+          ? Math.max(
+              FLAT_CIRCLE_MIN_VERTICAL_RATIO,
+              Math.min(0.68, Math.max(0.54, scCuppingFactor)),
+            )
           : Math.max(FLAT_CIRCLE_MIN_VERTICAL_RATIO, baseVertical, scCuppingFactor);
         const dyLocal = segmentStitchHeight * localVerticalFactor;
 
@@ -692,6 +695,22 @@ function buildLatheProfile(
       // 1. Terapkan kemiringan sumbu yang sudah terakumulasi dari round sebelumnya
       currentCenterX += cumulativeLeanX * dy;
       currentCenterZ += cumulativeLeanZ * dy;
+
+      // Saat round menyusut secara simetris (DEC merata di sekeliling, mis. R16-R19 penutup perut),
+      // tarikan benang menarik pusat cincin kembali mendekati sumbu tengah sehingga sisi yang menonjol
+      // (pantat bebek) menukik masuk curam di bawah gundukan pantatnya — persis seperti amigurumi asli!
+      if (
+        asymmetry.netMagnitude === 0 &&
+        uncinchedRadius < prevUncinchedRadius - 0.01 &&
+        Math.hypot(currentCenterX, currentCenterZ) > 0.005
+      ) {
+        const shrinkRatio = Math.min(1, dr / Math.max(prevUncinchedRadius, 0.05));
+        const recenterFactor = Math.min(0.42, 0.14 + shrinkRatio * 0.45);
+        currentCenterX *= 1 - recenterFactor;
+        currentCenterZ *= 1 - recenterFactor;
+        cumulativeLeanX *= 0.6;
+        cumulativeLeanZ *= 0.6;
+      }
 
       // 2. Jika round ini punya INC/DEC tidak merata:
       //    - Untuk ekspansi INC murni di satu sisi (mis. `5 INC, 14 SC, 5 INC` pantat bebek/perut):
@@ -733,7 +752,7 @@ function buildLatheProfile(
         const dirX = asymmetry.netX / asymmetry.netMagnitude;
         const dirZ = asymmetry.netZ / asymmetry.netMagnitude;
         // Pure INC flare membentuk undakan/perut menonjol tanpa membelokkan badan balik ke arah berlawanan
-        const bendStrength = hasBalancedBend ? 0.65 : isPureIncFlare ? 0.04 : 0.35;
+        const bendStrength = hasBalancedBend ? 0.78 : isPureIncFlare ? 0.04 : 0.35;
 
         cumulativeLeanX -= dirX * asymmetryRatio * bendStrength;
         cumulativeLeanZ -= dirZ * asymmetryRatio * bendStrength;
@@ -782,10 +801,10 @@ function buildLatheProfile(
   const elasticCenterZ = rawRings.map((ring) => ring.centerOffset?.[1] ?? 0);
   const pulledFlags = rawRings.map(() => false);
 
-  for (let pass = 0; pass < 3; pass += 1) {
-    const nextRadii = [...elasticRadii];
-    const nextCx = [...elasticCenterX];
-    const nextCz = [...elasticCenterZ];
+  for (let pass = 0; pass < 4; pass += 1) {
+    const deltaR = new Array<number>(rawRings.length).fill(0);
+    const deltaCx = new Array<number>(rawRings.length).fill(0);
+    const deltaCz = new Array<number>(rawRings.length).fill(0);
 
     for (let k = 0; k < rawRings.length - 1; k += 1) {
       const upperR = elasticRadii[k + 1];
@@ -815,56 +834,47 @@ function buildLatheProfile(
           const baseAnchorFactor = k === 0 && rawRings.length >= 3 ? 0.35 : 1.0;
           const pull = basePull * baseAnchorFactor;
 
-          nextRadii[k] = currR - radialGap * pull;
+          deltaR[k] -= radialGap * pull;
           if (k > 0) {
-            nextCx[k] =
-              elasticCenterX[k] + (elasticCenterX[k + 1] - elasticCenterX[k]) * (pull * 0.65);
-            nextCz[k] =
-              elasticCenterZ[k] + (elasticCenterZ[k + 1] - elasticCenterZ[k]) * (pull * 0.65);
+            deltaCx[k] += (elasticCenterX[k + 1] - elasticCenterX[k]) * (pull * 0.65);
+            deltaCz[k] += (elasticCenterZ[k + 1] - elasticCenterZ[k]) * (pull * 0.65);
           }
           pulledFlags[k] = true;
         }
-      } else if (upperR > currR + 0.01 && k > 0) {
+      } else if (upperR > currR + 0.01 && k > 0 && isClosedOrClosing) {
         // Relaksasi tarikan benang elastis untuk lonjakan INC besar (mis. `R9 24 SC -> R10 5 INC, 14 SC, 5 INC`):
-        // karena stitch R10 terkait langsung ke R9, jarak sisi terlebar (`radialGap + centerGap`) tidak boleh
-        // meloncat jauh seperti tebing — R9 ditarik lembut keluar & R10 ditarik merapat ke R9 agar kurva mulus!
+        // menarik R10 masuk merapat ke R9 (akumulatif agar tidak tertimpa iterasi R10->R11) sehingga jaraknya
+        // rapat alami ~1 stitch dan lengkungan pantat membulat mulus (tidak rata seperti rak!).
         const radialGap = upperR - currR;
-        const centerGap = Math.hypot(
-          elasticCenterX[k + 1] - elasticCenterX[k],
-          elasticCenterZ[k + 1] - elasticCenterZ[k],
-        );
+        const dCx = elasticCenterX[k + 1] - elasticCenterX[k];
+        const dCz = elasticCenterZ[k + 1] - elasticCenterZ[k];
+        const centerGap = Math.hypot(dCx, dCz);
         const worstSideGap = radialGap + centerGap;
         const refHeight = rawRings[k + 1].effectiveStitchHeight ?? stitchHeight;
-        const incComfortableStep = refHeight * 1.25;
+        const incComfortableStep = refHeight * 0.92;
         const excessIncGap = Math.max(0, worstSideGap - incComfortableStep);
 
         if (excessIncGap > 0.01) {
           const smoothPull = Math.min(
-            0.32,
-            0.08 + (excessIncGap / Math.max(refHeight * 2.2, 0.1)) * 0.24,
+            0.44,
+            0.12 + (excessIncGap / Math.max(refHeight * 1.5, 0.1)) * 0.32,
           );
-          // Tarik round bawah (R9) keluar mendekati R10 dan tahan sedikit R10 agar tidak meloncat jauh
-          nextRadii[k] = currR + radialGap * (smoothPull * 0.55);
-          nextRadii[k + 1] = upperR - radialGap * (smoothPull * 0.32);
+          // Tarik R10 (k+1) masuk kuat mendekati R9 (k), sementara R9 tertarik lembut keluar
+          deltaR[k] += radialGap * (smoothPull * 0.24);
+          deltaR[k + 1] -= radialGap * (smoothPull * 0.56);
 
-          nextCx[k] =
-            elasticCenterX[k] + (elasticCenterX[k + 1] - elasticCenterX[k]) * (smoothPull * 0.58);
-          nextCz[k] =
-            elasticCenterZ[k] + (elasticCenterZ[k + 1] - elasticCenterZ[k]) * (smoothPull * 0.58);
-          nextCx[k + 1] =
-            elasticCenterX[k + 1] -
-            (elasticCenterX[k + 1] - elasticCenterX[k]) * (smoothPull * 0.28);
-          nextCz[k + 1] =
-            elasticCenterZ[k + 1] -
-            (elasticCenterZ[k + 1] - elasticCenterZ[k]) * (smoothPull * 0.28);
+          deltaCx[k] += dCx * (smoothPull * 0.26);
+          deltaCz[k] += dCz * (smoothPull * 0.26);
+          deltaCx[k + 1] -= dCx * (smoothPull * 0.56);
+          deltaCz[k + 1] -= dCz * (smoothPull * 0.56);
         }
       }
     }
 
     for (let k = 0; k < rawRings.length; k += 1) {
-      elasticRadii[k] = nextRadii[k];
-      elasticCenterX[k] = nextCx[k];
-      elasticCenterZ[k] = nextCz[k];
+      elasticRadii[k] = Math.max(0.02, elasticRadii[k] + deltaR[k]);
+      elasticCenterX[k] += deltaCx[k];
+      elasticCenterZ[k] += deltaCz[k];
     }
   }
 
@@ -925,8 +935,8 @@ function buildLatheProfile(
     !isSteepConeLike &&
     !isFlatDiscOnly
       ? isClosedOrClosing
-        ? 0.38
-        : 0.28
+        ? 0.18
+        : 0.16
       : 0;
 
   const convexRings: CrossSectionRing[] = tensionRings.map((ring, idx) => {
@@ -989,9 +999,18 @@ function buildLatheProfile(
     }
     const roundedU =
       u * (1 - convexRoundStrength) + Math.sin((u * Math.PI) / 2) * convexRoundStrength;
+    let nextRadius = refPeakR * roundedU;
+
+    // Pastikan jarak radial dari kutub MR (`idx === 1`) tidak pernah melar terlalu jauh dari `R1`
+    // agar sambungan `MR -> 6 INC` selalu rapat (~1 panjang stitch) tanpa celah kosong!
+    if (idx === 1 && circularRounds[0].startsWithMagicRing) {
+      const maxFromPole = tensionRings[0].radius + stitchWidth * 1.12;
+      nextRadius = Math.min(nextRadius, maxFromPole);
+    }
+
     return {
       ...ring,
-      radius: refPeakR * roundedU,
+      radius: nextRadius,
     };
   });
 
@@ -1015,8 +1034,8 @@ function buildLatheProfile(
     const [px, pz] = prevRing.centerOffset ?? [0, 0];
     const [cx, cz] = ring.centerOffset ?? [0, 0];
     const [nx, nz] = nextRing.centerOffset ?? [0, 0];
-    const smoothCx = isOutwardFlareShoulder ? cx : px * 0.12 + cx * 0.76 + nx * 0.12;
-    const smoothCz = isOutwardFlareShoulder ? cz : pz * 0.12 + cz * 0.76 + nz * 0.12;
+    const smoothCx = px * 0.18 + cx * 0.64 + nx * 0.18;
+    const smoothCz = pz * 0.18 + cz * 0.64 + nz * 0.18;
 
     return {
       ...ring,
@@ -1072,8 +1091,8 @@ function buildLatheProfile(
   const maxRadius = Math.max(...relaxedRings.map((r) => r.radius), 0);
   const narrowedAtTop =
     relaxedRings.length >= 2 &&
-    lastRound.calculatedCount <= 8 &&
-    lastRing.radius < maxRadius - 0.01;
+    ((lastRound.calculatedCount <= 8 && lastRing.radius < maxRadius - 0.01) ||
+      (isClosedOrClosing && lastRound.calculatedCount <= 12 && lastRing.radius < maxRadius * 0.55));
   if (narrowedAtTop) {
     const topRise = isClosedOrClosing ? lastStitchHeight * 0.09 : lastStitchHeight * 0.03;
     const topY = lastRing.y + topRise;

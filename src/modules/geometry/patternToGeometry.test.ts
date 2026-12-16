@@ -58,8 +58,12 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
     expect(polarDy).toBeLessThan(shoulderDy * 0.35);
     expect(crownDy).toBeLessThan(shoulderDy * 0.35);
 
-    // Convex lower cheek: R2 (12 SC) rounds outward beyond 52% of maxRadius so bottom is a plump U-curve, not a cone
-    expect(geom.rings[1].radius).toBeGreaterThan(geom.maxRadius * 0.52);
+    // MR (R1) -> 6 INC (R2) stays tightly connected (~1 stitch length, no wide gap around Magic Ring)
+    const mrToIncStep = Math.hypot(
+      geom.rings[1].radius - geom.rings[0].radius,
+      geom.rings[1].y - geom.rings[0].y,
+    );
+    expect(mrToIncStep).toBeLessThan(0.24);
 
     // Both bottom Magic Ring (6 SC) and top closing pole (DEC x6 -> 6) are cinched tight (< 0.12 radius)
     expect(geom.rings[0].radius).toBeLessThan(0.12);
@@ -442,20 +446,32 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
     expect(bodyWall.radius / headWall.radius).toBeGreaterThan(1.48);
 
     // Head dome (MR R1 -> R4) has rounded spherical depth (not a flat pancake lid)
+    // and MR (R1) -> 6 INC (R2) stays tightly connected without a wide gap
     const headDomeHeight = chick.rings[3].y - chick.rings[0].y;
     expect(headDomeHeight).toBeGreaterThan(headWall.radius * 0.5);
+    const mrToIncStep = Math.hypot(
+      chick.rings[1].radius - chick.rings[0].radius,
+      chick.rings[1].y - chick.rings[0].y,
+    );
+    expect(mrToIncStep).toBeLessThan(0.24);
 
-    // Round 9 -> Round 10 (+10 clustered INC) bridges smoothly without a huge cliff gap on the +X butt side
+    // Round 9 -> Round 10 (+10 clustered INC) pulls R10 snugly toward R9 so the butt curves smoothly without a flat shelf or gap
     const flareDy = flareRound.y - neckBeforeFlare.y;
-    expect(flareDy).toBeLessThan(0.12);
+    expect(flareDy).toBeGreaterThan(0.08);
+    expect(flareDy).toBeLessThan(0.15);
     const buttSideStepR9ToR10 = Math.hypot(
       flareRound.radius +
         (flareRound.centerOffset?.[0] ?? 0) -
         (neckBeforeFlare.radius + (neckBeforeFlare.centerOffset?.[0] ?? 0)),
       flareDy,
     );
-    expect(buttSideStepR9ToR10).toBeLessThan(0.35);
-    expect(bodyWall.centerOffset?.[0] ?? 0).toBeGreaterThan(0.2);
+    expect(buttSideStepR9ToR10).toBeLessThan(0.27);
+    expect(bodyWall.centerOffset?.[0] ?? 0).toBeGreaterThan(0.18);
+
+    // Symmetric closing DEC (R16..R19) pulls back toward center underneath the butt bulge so the butt pops out cleanly
+    const closingEnd = chick.rings[18]; // Round 19: (SC, DEC) x6 (12)
+    expect(closingEnd.centerOffset?.[0] ?? 0).toBeLessThan((bodyWall.centerOffset?.[0] ?? 0) * 0.5);
+    expect(chick.lathePoints[chick.lathePoints.length - 1][0]).toBe(0);
 
     // Overall chick height stays chubby & compact relative to body diameter (not a tall skinny tube)
     const bodyDiameter = bodyWall.radius * 2;
