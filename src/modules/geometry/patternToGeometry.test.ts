@@ -55,8 +55,11 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
     const polarDy = geom.rings[1].y - geom.rings[0].y;
     const shoulderDy = geom.rings[3].y - geom.rings[2].y;
     const crownDy = geom.rings[7].y - geom.rings[6].y;
-    expect(polarDy).toBeLessThan(shoulderDy * 0.6);
-    expect(crownDy).toBeLessThan(shoulderDy * 0.6);
+    expect(polarDy).toBeLessThan(shoulderDy * 0.35);
+    expect(crownDy).toBeLessThan(shoulderDy * 0.35);
+
+    // Convex lower cheek: R2 (12 SC) rounds outward beyond 52% of maxRadius so bottom is a plump U-curve, not a cone
+    expect(geom.rings[1].radius).toBeGreaterThan(geom.maxRadius * 0.52);
 
     // Both bottom Magic Ring (6 SC) and top closing pole (DEC x6 -> 6) are cinched tight (< 0.12 radius)
     expect(geom.rings[0].radius).toBeLessThan(0.12);
@@ -399,5 +402,63 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
     expect(workingRing.ovalScaleXZ).toBeDefined();
     expect(workingRing.ovalScaleXZ![0]).toBeGreaterThan(1.2);
     expect(workingRing.ovalScaleXZ![1]).toBeLessThan(0.8);
+  });
+
+  it("preserves distinct head-to-body flare, asymmetric duck-butt bulge, and plump proportions on the 19-round chick pattern", () => {
+    const chickDoc = parseValid(
+      [
+        "Round 1: MR 6 SC",
+        "Round 2: 6 INC",
+        "Round 3: (SC, INC) x6",
+        "Round 4: (2 SC, INC) x6",
+        "Round 5: 24 SC",
+        "Round 6: 24 SC",
+        "Round 7: 24 SC",
+        "Round 8: 24 SC",
+        "Round 9: 24 SC",
+        "Round 10: 5 INC, 14 SC, 5 INC",
+        "Round 11: INC, 32 SC, INC",
+        "Round 12: 36 SC",
+        "Round 13: 36 SC",
+        "Round 14: 36 SC",
+        "Round 15: 36 SC",
+        "Round 16: (4 SC, DEC) x6",
+        "Round 17: (3 SC, DEC) x6",
+        "Round 18: (2 SC, DEC) x6",
+        "Round 19: (SC, DEC) x6",
+      ].join("\n"),
+    );
+
+    const chick = generateGeometryFromPattern(chickDoc);
+    expect(chick.status).toBe("ready");
+    expect(chick.rings).toHaveLength(19);
+
+    const headWall = chick.rings[6]; // Round 7: 24 SC
+    const neckBeforeFlare = chick.rings[8]; // Round 9: 24 SC
+    const flareRound = chick.rings[9]; // Round 10: 5 INC, 14 SC, 5 INC (34)
+    const bodyWall = chick.rings[12]; // Round 13: 36 SC
+
+    // Head (24 SC) stays distinctly narrower than the plump 36 SC body (not inflated into a uniform tube)
+    expect(bodyWall.radius / headWall.radius).toBeGreaterThan(1.48);
+
+    // Head dome (MR R1 -> R4) has rounded spherical depth (not a flat pancake lid)
+    const headDomeHeight = chick.rings[3].y - chick.rings[0].y;
+    expect(headDomeHeight).toBeGreaterThan(headWall.radius * 0.5);
+
+    // Round 9 -> Round 10 (+10 clustered INC) bridges smoothly without a huge cliff gap on the +X butt side
+    const flareDy = flareRound.y - neckBeforeFlare.y;
+    expect(flareDy).toBeLessThan(0.12);
+    const buttSideStepR9ToR10 = Math.hypot(
+      flareRound.radius +
+        (flareRound.centerOffset?.[0] ?? 0) -
+        (neckBeforeFlare.radius + (neckBeforeFlare.centerOffset?.[0] ?? 0)),
+      flareDy,
+    );
+    expect(buttSideStepR9ToR10).toBeLessThan(0.35);
+    expect(bodyWall.centerOffset?.[0] ?? 0).toBeGreaterThan(0.2);
+
+    // Overall chick height stays chubby & compact relative to body diameter (not a tall skinny tube)
+    const bodyDiameter = bodyWall.radius * 2;
+    expect(chick.height / bodyDiameter).toBeLessThan(1.38);
   });
 });

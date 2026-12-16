@@ -26,9 +26,10 @@ import type {
 } from "./types";
 
 export const MAX_STITCH_INSTANCES_PER_PART = 3600;
-const INC_FAN_RADIANS = 0.17;
-const DEFAULT_BASE_STITCH_HEIGHT = 0.215;
-const BASE_V_STITCH_GEOMETRY_HEIGHT = 0.19;
+const INC_FAN_RADIANS = 0.2;
+const INC_RADIAL_PUFF = 0.022;
+const DEFAULT_BASE_STITCH_HEIGHT = 0.192;
+const BASE_V_STITCH_GEOMETRY_HEIGHT = 0.18;
 
 export interface StitchInstanceData {
   position: [number, number, number];
@@ -557,7 +558,11 @@ export function generateStitchInstances(
           const { heightScale, stitchLength } = computeStitchHeightScale(entry.angle);
           const halfDelta = (stitchLength - baseStitchLength) * 0.5;
           const { tiltX, leanFanZ } = computeDirectionalTilt(segmentDeltas, entry.angle);
-          const effectiveRadius = Math.max(0, ring.radius + halfDelta * Math.sin(tiltX));
+          // Pasangan 2 stitch dalam 1 lubang INC sedikit menonjol keluar (radial puff) agar efek melebar & gembulnya nyata
+          const effectiveRadius = Math.max(
+            0,
+            ring.radius + INC_RADIAL_PUFF + halfDelta * Math.sin(tiltX),
+          );
           const effectiveY = Number((ring.y + halfDelta * Math.cos(tiltX)).toFixed(4));
           const placed = computeEllipsePlacement(entry.angle, effectiveRadius);
           currentAngles.push(entry.angle);
@@ -568,9 +573,9 @@ export function generateStitchInstances(
             tiltX: Number(tiltX.toFixed(4)),
             fanZ: Number((entry.fanZ + leanFanZ).toFixed(4)),
             scale: [
-              Number((stitchWidthScale * 0.94).toFixed(3)),
+              Number((stitchWidthScale * 1.02).toFixed(3)),
               Number(heightScale.toFixed(3)),
-              Number(Math.min(stitchWidthScale, 1.12).toFixed(3)),
+              Number(Math.min(stitchWidthScale * 1.05, 1.18).toFixed(3)),
             ],
             roundIndex: rIdx,
             opKind: "increase",
