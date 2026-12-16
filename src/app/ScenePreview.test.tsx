@@ -257,4 +257,52 @@ describe("3D Preview & Part Assembly (T-08, T-09)", () => {
       "true",
     );
   });
+
+  it("toggles stitch marker (BOR), adjusts start angle and spiral drift, and persists across reload", async () => {
+    const factory = new IDBFactory();
+    const dbName = `amigurumi-bor-test-${Math.random().toString(36).slice(2)}`;
+    const repo = new IndexedDbProjectRepository({ dbName, indexedDbFactory: factory });
+
+    const { unmount } = render(<App repository={repo} />);
+
+    await screen.findByText("No projects yet");
+    fireEvent.change(screen.getByPlaceholderText("e.g., Pastel Bunny"), {
+      target: { value: "Spiral Chick" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
+
+    fireEvent.click(await screen.findByRole("tab", { name: "Text Editor" }));
+    const textarea = screen.getByLabelText("Crochet pattern text editor");
+    fireEvent.change(textarea, {
+      target: { value: "Round 1: MR 6 SC\nRound 2: 6 INC\nRound 3: 4 INC, 8 SC" },
+    });
+    fireEvent.blur(textarea);
+    expect(screen.getByLabelText("3D preview status")).toHaveTextContent("Ready");
+
+    // Toggle Stitch Marker (BOR) On
+    const markerBtn = screen.getByRole("button", { name: "Toggle stitch marker for Head" });
+    expect(markerBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(markerBtn);
+    expect(markerBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/bor\(0°, 0st\/r\)/)).toBeInTheDocument();
+
+    // Select Start Angle 90° and Spiral Drift +0.25 st/round
+    fireEvent.click(screen.getByRole("button", { name: "90°" }));
+    fireEvent.click(screen.getByRole("button", { name: "+0.25" }));
+    expect(screen.getByText(/bor\(90°, 0\.25st\/r\)/)).toBeInTheDocument();
+
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+
+    // Reload from IndexedDB and confirm BOR marker, start angle, and spiral drift persisted
+    unmount();
+    const reloadedRepo = new IndexedDbProjectRepository({ dbName, indexedDbFactory: factory });
+    render(<App repository={reloadedRepo} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(screen.getByText(/bor\(90°, 0\.25st\/r\)/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Toggle stitch marker for Head" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
 });

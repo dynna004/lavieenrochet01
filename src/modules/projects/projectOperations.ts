@@ -3,7 +3,12 @@
  * dan mengganti mode konstruksi tanpa menghilangkan data pola yang sudah dibuat.
  */
 import { createId } from "../../shared";
-import { createPart, DEFAULT_PART_COLORS, type SafetyEyesConfig } from "../parts";
+import {
+  createPart,
+  DEFAULT_PART_COLORS,
+  type SafetyEyesConfig,
+  type StitchMarkerConfig,
+} from "../parts";
 import { createEmptyPatternDocument } from "../pattern-domain";
 import {
   CURRENT_SCHEMA_VERSION,
@@ -111,6 +116,23 @@ export function updateProjectSafetyEyes(project: Project, safetyEyes: SafetyEyes
     appearance: {
       ...project.appearance,
       safetyEyes: { ...safetyEyes },
+    },
+  });
+}
+
+/**
+ * Memperbarui konfigurasi Titik Awal Round (Stitch Marker) & Geser Spiral untuk mode Continuous
+ * tanpa mengubah data pola crochet.
+ */
+export function updateProjectStitchMarker(
+  project: Project,
+  stitchMarker: StitchMarkerConfig,
+): Project {
+  return touchProject({
+    ...project,
+    appearance: {
+      ...project.appearance,
+      stitchMarker: { ...stitchMarker },
     },
   });
 }

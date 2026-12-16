@@ -6,8 +6,10 @@
 import {
   DEFAULT_PART_COLORS,
   DEFAULT_SAFETY_EYES,
+  DEFAULT_STITCH_MARKER,
   type AmigurumiPart,
   type SafetyEyesConfig,
+  type StitchMarkerConfig,
   type Vector3Tuple,
 } from "../parts";
 import { createEmptyPatternDocument, type PatternDocument } from "../pattern-domain";
@@ -68,6 +70,34 @@ function validateSafetyEyes(value: unknown): SafetyEyesConfig | undefined {
     sizeMm,
     color,
     facingAngleDeg,
+  };
+}
+
+/** Memvalidasi konfigurasi opsional Titik Awal Round (Stitch Marker) & Geser Spiral dari penyimpanan lokal. */
+function validateStitchMarker(value: unknown): StitchMarkerConfig | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const showMarker =
+    typeof value.showMarker === "boolean" ? value.showMarker : DEFAULT_STITCH_MARKER.showMarker;
+  const startAngleDeg =
+    typeof value.startAngleDeg === "number" && Number.isFinite(value.startAngleDeg)
+      ? Math.min(180, Math.max(-180, Number(value.startAngleDeg.toFixed(1))))
+      : DEFAULT_STITCH_MARKER.startAngleDeg;
+  const spiralDriftStitches =
+    typeof value.spiralDriftStitches === "number" && Number.isFinite(value.spiralDriftStitches)
+      ? Math.min(0.5, Math.max(-0.5, Number(value.spiralDriftStitches.toFixed(2))))
+      : DEFAULT_STITCH_MARKER.spiralDriftStitches;
+  const markerColor =
+    typeof value.markerColor === "string" && value.markerColor.trim().length > 0
+      ? value.markerColor.trim()
+      : DEFAULT_STITCH_MARKER.markerColor;
+
+  return {
+    showMarker,
+    startAngleDeg,
+    spiralDriftStitches,
+    markerColor,
   };
 }
 
@@ -153,6 +183,9 @@ function validatePart(value: unknown, fallbackOrder: number): AmigurumiPart {
       ? appearanceRecord.color
       : DEFAULT_PART_COLORS[fallbackOrder % DEFAULT_PART_COLORS.length];
   const safetyEyes = appearanceRecord ? validateSafetyEyes(appearanceRecord.safetyEyes) : undefined;
+  const stitchMarker = appearanceRecord
+    ? validateStitchMarker(appearanceRecord.stitchMarker)
+    : undefined;
 
   const order =
     typeof value.order === "number" && Number.isInteger(value.order) && value.order >= 0
@@ -169,6 +202,7 @@ function validatePart(value: unknown, fallbackOrder: number): AmigurumiPart {
     appearance: {
       color,
       ...(safetyEyes ? { safetyEyes } : {}),
+      ...(stitchMarker ? { stitchMarker } : {}),
     },
     order,
     visible,
@@ -259,6 +293,9 @@ export function migrateProjectRecord(raw: unknown): Project {
   const projectSafetyEyes = appearanceRecord
     ? validateSafetyEyes(appearanceRecord.safetyEyes)
     : undefined;
+  const projectStitchMarker = appearanceRecord
+    ? validateStitchMarker(appearanceRecord.stitchMarker)
+    : undefined;
 
   const fallbackIso = new Date().toISOString();
   const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : fallbackIso;
@@ -277,6 +314,7 @@ export function migrateProjectRecord(raw: unknown): Project {
     appearance: {
       defaultColor,
       ...(projectSafetyEyes ? { safetyEyes: projectSafetyEyes } : {}),
+      ...(projectStitchMarker ? { stitchMarker: projectStitchMarker } : {}),
     },
     schemaVersion: CURRENT_SCHEMA_VERSION,
     createdAt,

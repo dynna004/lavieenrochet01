@@ -15,6 +15,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type ComponentRef } from "
 import * as THREE from "three";
 import {
   computeSafetyEyePlacements,
+  computeStitchMarkerPlacements,
   generateStitchInstances,
   interpolateRingCenterOffset,
   interpolateRingOvalScale,
@@ -22,6 +23,8 @@ import {
   type CrossSectionRing,
   type SafetyEyePlacement,
   type ScenePartRenderItem,
+  type StitchMarkerOverlayData,
+  type StitchMarkerPin,
 } from "../geometry";
 import { getProceduralYarnBumpTexture } from "./yarnTexture";
 
@@ -327,6 +330,93 @@ function SafetyEyeMesh({ eye }: { eye: SafetyEyePlacement }) {
 }
 
 /**
+ * Merender pin peniti penanda rajutan (Locking Stitch Marker) 3D di stitch ke-1 round teratas
+ * serta garis & titik penanda awal (Beginning of Round / BOR) sepanjang round yang terlihat.
+ */
+function StitchMarkerClasp({ pin }: { pin: StitchMarkerPin }) {
+  const orientation = useMemo(() => {
+    const forward = new THREE.Vector3(0, 0, 1);
+    const targetNormal = new THREE.Vector3(pin.normal[0], pin.normal[1], pin.normal[2]).normalize();
+    return new THREE.Quaternion().setFromUnitVectors(forward, targetNormal);
+  }, [pin.normal]);
+
+  return (
+    <group position={pin.position} quaternion={orientation}>
+      {/* Titik jangkar tepat di stitch ke-1 */}
+      <mesh>
+        <sphereGeometry args={[0.032, 12, 10]} />
+        <meshStandardMaterial color={pin.color} roughness={0.3} metalness={0.1} />
+      </mesh>
+      {/* Cincin plastik peniti stitch marker yang menjuntai keluar */}
+      <mesh position={[0, 0, 0.075]} rotation={[0, Math.PI / 2, 0]} castShadow>
+        <torusGeometry args={[0.068, 0.016, 10, 24]} />
+        <meshPhysicalMaterial color={pin.color} roughness={0.22} metalness={0.05} clearcoat={0.8} />
+      </mesh>
+      {/* Kepala klip pengunci khas peniti rajut plastik */}
+      <mesh position={[0, 0, 0.145]} castShadow>
+        <capsuleGeometry args={[0.022, 0.036, 6, 12]} />
+        <meshPhysicalMaterial color={pin.color} roughness={0.2} metalness={0.05} clearcoat={0.9} />
+      </mesh>
+    </group>
+  );
+}
+
+function StitchMarkerOverlay({ overlay }: { overlay: StitchMarkerOverlayData }) {
+  const seamTubeGeometry = useMemo(() => {
+    if (overlay.seamPoints.length < 2) {
+      return null;
+    }
+    const curvePoints = overlay.seamPoints.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    const curve = new THREE.CatmullRomCurve3(curvePoints, false, "centripetal");
+    const tubularSegments = Math.max(12, overlay.seamPoints.length * 6);
+    return new THREE.TubeGeometry(curve, tubularSegments, 0.014, 8, false);
+  }, [overlay.seamPoints]);
+
+  useEffect(() => {
+    return () => {
+      seamTubeGeometry?.dispose();
+    };
+  }, [seamTubeGeometry]);
+
+  const activeTopPin = overlay.pins.find((pin) => pin.isActiveTop);
+
+  return (
+    <group>
+      {/* Garis tipis penanda jalur titik awal round (lurus atau spiral) */}
+      {seamTubeGeometry && (
+        <mesh geometry={seamTubeGeometry}>
+          <meshStandardMaterial
+            color={overlay.color}
+            roughness={0.35}
+            metalness={0.05}
+            emissive={overlay.color}
+            emissiveIntensity={0.22}
+          />
+        </mesh>
+      )}
+
+      {/* Titik kecil di stitch ke-1 setiap round agar mudah menghitung baris di sepanjang garis BOR */}
+      {overlay.pins.map((pin) =>
+        pin.isActiveTop ? null : (
+          <mesh key={`bor-dot-${pin.roundNumber}`} position={pin.position}>
+            <sphereGeometry args={[0.026, 10, 8]} />
+            <meshStandardMaterial
+              color={overlay.color}
+              roughness={0.3}
+              emissive={overlay.color}
+              emissiveIntensity={0.18}
+            />
+          </mesh>
+        ),
+      )}
+
+      {/* Pin peniti penanda rajutan 3D pada round teratas yang tampil */}
+      {activeTopPin && <StitchMarkerClasp pin={activeTopPin} />}
+    </group>
+  );
+}
+
+/**
  * Merender satu bagian amigurumi dalam mode "stitches" (V-stitch instanced + stuffing core)
  * atau mode "smooth" (LatheGeometry halus bertekstur serat benang).
  */
@@ -465,7 +555,8 @@ function AmigurumiPartMesh({
         const stitchColors = ringColorsByIndex[nearestIdx];
         if (stitchColors.length > 1) {
           const [cx, cz] = nearestRing.centerOffset ?? [0, 0];
-          let angle = Math.atan2(vz - cz, vx - cx);
+          const ringStartAngle = nearestRing.startAngleRad ?? 0;
+          let angle = (Math.atan2(vz - cz, vx - cx) - ringStartAngle) % (Math.PI * 2);
           if (angle < 0) {
             angle += Math.PI * 2;
           }
@@ -516,6 +607,11 @@ function AmigurumiPartMesh({
   const safetyEyePlacements = useMemo(
     () => computeSafetyEyePlacements(part.geometry, part.safetyEyes, maxVisibleRounds),
     [part.geometry, part.safetyEyes, maxVisibleRounds],
+  );
+
+  const stitchMarkerOverlay = useMemo(
+    () => computeStitchMarkerPlacements(part.geometry, part.stitchMarker, maxVisibleRounds),
+    [part.geometry, part.stitchMarker, maxVisibleRounds],
   );
 
   // Isi matriks posisi/rotasi/skala & warna per-round (mendukung belang / stripes) ke InstancedMesh
@@ -611,6 +707,9 @@ function AmigurumiPartMesh({
       {safetyEyePlacements.map((eye) => (
         <SafetyEyeMesh key={`${part.id}-eye-${eye.side}`} eye={eye} />
       ))}
+
+      {/* Pin Penanda Rajutan (Stitch Marker) & garis titik awal round (BOR) */}
+      {stitchMarkerOverlay && <StitchMarkerOverlay overlay={stitchMarkerOverlay} />}
     </group>
   );
 }

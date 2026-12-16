@@ -213,6 +213,9 @@ export function ScenePreviewPanel({
                       {part.safetyEyes?.enabled
                         ? ` · eyes(${part.safetyEyes.sizeMm}mm @R${part.safetyEyes.roundNumber})`
                         : ""}
+                      {part.stitchMarker?.showMarker
+                        ? ` · bor(${part.stitchMarker.startAngleDeg}°, ${part.stitchMarker.spiralDriftStitches}st/r)`
+                        : ""}
                       {" · "}pos({part.transform.position.join(", ")})
                     </span>
                   </li>

@@ -6,11 +6,21 @@
  */
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { buildSceneAssembly, suggestDefaultEyeRound } from "../geometry";
-import { PartListPanel, type PartTransform, type SafetyEyesConfig } from "../parts";
+import {
+  PartListPanel,
+  type PartTransform,
+  type SafetyEyesConfig,
+  type StitchMarkerConfig,
+} from "../parts";
 import { createEmptyPatternDocument, type PatternDocument } from "../pattern-domain";
 import { typeScriptPatternEngine, type RoundValidationMetrics } from "../pattern-validator";
 import { PuzzleEditor } from "../puzzle-editor";
-import { SafetyEyesControls, ScenePreviewPanel, YarnColorControls } from "../scene";
+import {
+  SafetyEyesControls,
+  ScenePreviewPanel,
+  StitchMarkerControls,
+  YarnColorControls,
+} from "../scene";
 import { usePatternSync } from "../sync";
 import { TextEditorPanel } from "../text-editor";
 import type { ConstructionMode, Project } from "./types";
@@ -54,8 +64,10 @@ interface WorkspaceViewProps {
   onUpdatePartTransform: (partId: string, nextTransform: PartTransform) => void;
   onUpdatePartColor: (partId: string, nextColor: string) => void;
   onUpdatePartSafetyEyes: (partId: string, nextEyes: SafetyEyesConfig) => void;
+  onUpdatePartStitchMarker: (partId: string, nextMarker: StitchMarkerConfig) => void;
   onUpdateContinuousColor: (nextColor: string) => void;
   onUpdateContinuousSafetyEyes: (nextEyes: SafetyEyesConfig) => void;
+  onUpdateContinuousStitchMarker: (nextMarker: StitchMarkerConfig) => void;
   onUpdateActivePattern: (nextPattern: PatternDocument) => void;
 }
 
@@ -130,8 +142,10 @@ export function WorkspaceView({
   onUpdatePartTransform,
   onUpdatePartColor,
   onUpdatePartSafetyEyes,
+  onUpdatePartStitchMarker,
   onUpdateContinuousColor,
   onUpdateContinuousSafetyEyes,
+  onUpdateContinuousStitchMarker,
   onUpdateActivePattern,
 }: WorkspaceViewProps) {
   const [editorMode, setEditorMode] = useState<EditorMode>("puzzle");
@@ -551,6 +565,28 @@ export function WorkspaceView({
                   availableRounds={availableEyeRounds}
                   suggestedRound={suggestedEyeRound}
                   onChange={(nextEyes) => onUpdatePartSafetyEyes(activePart.id, nextEyes)}
+                />
+              ) : null}
+            </section>
+          )}
+
+          {/* Panel Titik Awal Round (Stitch Marker / BOR) & Geser Spiral */}
+          {hasActiveTarget && (
+            <section
+              aria-label="Stitch marker controls"
+              className="rounded-xl border border-stone-200 bg-white p-3.5 shadow-2xs"
+            >
+              {project.constructionMode === "continuous" ? (
+                <StitchMarkerControls
+                  targetLabel="Continuous Pattern"
+                  config={project.appearance.stitchMarker}
+                  onChange={onUpdateContinuousStitchMarker}
+                />
+              ) : activePart ? (
+                <StitchMarkerControls
+                  targetLabel={activePart.name}
+                  config={activePart.appearance.stitchMarker}
+                  onChange={(nextMarker) => onUpdatePartStitchMarker(activePart.id, nextMarker)}
                 />
               ) : null}
             </section>

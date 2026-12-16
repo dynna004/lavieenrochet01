@@ -3,7 +3,7 @@
  * Lapisan ini mengubah hasil validasi pola crochet menjadi profil cincin 2D/3D
  * (`CrossSectionRing` dan `lathePoints`) yang nantinya dirender oleh `src/modules/scene/`.
  */
-import type { PartTransform, SafetyEyesConfig } from "../parts";
+import type { PartTransform, SafetyEyesConfig, StitchMarkerConfig } from "../parts";
 import type { StitchKind } from "../pattern-domain";
 
 /** Status kesiapan geometri untuk 1 bagian atau keseluruhan scene. */
@@ -62,6 +62,8 @@ export interface CrossSectionRing {
   isChainOnly?: boolean;
   /** Warna benang khusus untuk round ini jika diatur pengguna; kosong berarti ikut warna part. */
   color?: string;
+  /** Sudut mulai stitch ke-1 (Beginning of Round) pada round ini dalam radian (termasuk geser spiral). */
+  startAngleRad?: number;
 }
 
 /** Parameter opsional untuk menyesuaikan asumsi dimensi benang/tusukan saat membentuk 3D. */
@@ -72,6 +74,10 @@ export interface GeometryProfileOptions {
   stitchHeight?: number;
   /** Jumlah segmen melingkar untuk kehalusan permukaan LatheGeometry. */
   radialSegments?: number;
+  /** Sudut mulai stitch ke-1 pada Round 1 dalam derajat (-180°..+180°). */
+  startAngleDeg?: number;
+  /** Pergeseran titik awal (spiral drift) per round dalam satuan stitch (-0.5..+0.5). */
+  spiralDriftStitches?: number;
 }
 
 /** Hasil pemetaan 1 PatternDocument menjadi data profil geometri 3D. */
@@ -94,6 +100,7 @@ export interface ScenePartRenderItem {
   name: string;
   color: string;
   safetyEyes?: SafetyEyesConfig;
+  stitchMarker?: StitchMarkerConfig;
   visible: boolean;
   transform: PartTransform;
   geometry: PartGeometryData;

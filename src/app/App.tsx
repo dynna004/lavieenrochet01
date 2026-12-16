@@ -12,9 +12,11 @@ import {
   togglePartVisibility,
   updatePartColor,
   updatePartSafetyEyes,
+  updatePartStitchMarker,
   updatePartTransform,
   type PartTransform,
   type SafetyEyesConfig,
+  type StitchMarkerConfig,
 } from "../modules/parts";
 import type { PatternDocument } from "../modules/pattern-domain";
 import {
@@ -25,6 +27,7 @@ import {
   updateProjectDefaultColor,
   updateProjectMetadata,
   updateProjectSafetyEyes,
+  updateProjectStitchMarker,
   WorkspaceView,
   type ConstructionMode,
   type CreateProjectInput,
@@ -457,6 +460,19 @@ export function App({ repository }: AppProps) {
     [commitActiveProjectUpdate],
   );
 
+  /** Memperbarui konfigurasi Titik Awal Round (Stitch Marker) & Geser Spiral pada satu part. */
+  const handleUpdatePartStitchMarker = useCallback(
+    (partId: string, nextMarker: StitchMarkerConfig) => {
+      commitActiveProjectUpdate((current) =>
+        touchProject({
+          ...current,
+          parts: updatePartStitchMarker(current.parts, partId, nextMarker),
+        }),
+      );
+    },
+    [commitActiveProjectUpdate],
+  );
+
   /** Mengubah warna benang pada mode Continuous tanpa mengubah data pola (FR-10). */
   const handleUpdateContinuousColor = useCallback(
     (nextColor: string) => {
@@ -469,6 +485,14 @@ export function App({ repository }: AppProps) {
   const handleUpdateContinuousSafetyEyes = useCallback(
     (nextEyes: SafetyEyesConfig) => {
       commitActiveProjectUpdate((current) => updateProjectSafetyEyes(current, nextEyes));
+    },
+    [commitActiveProjectUpdate],
+  );
+
+  /** Memperbarui konfigurasi Titik Awal Round (Stitch Marker) & Geser Spiral pada mode Continuous. */
+  const handleUpdateContinuousStitchMarker = useCallback(
+    (nextMarker: StitchMarkerConfig) => {
+      commitActiveProjectUpdate((current) => updateProjectStitchMarker(current, nextMarker));
     },
     [commitActiveProjectUpdate],
   );
@@ -553,8 +577,10 @@ export function App({ repository }: AppProps) {
         onUpdatePartTransform={handleUpdatePartTransform}
         onUpdatePartColor={handleUpdatePartColor}
         onUpdatePartSafetyEyes={handleUpdatePartSafetyEyes}
+        onUpdatePartStitchMarker={handleUpdatePartStitchMarker}
         onUpdateContinuousColor={handleUpdateContinuousColor}
         onUpdateContinuousSafetyEyes={handleUpdateContinuousSafetyEyes}
+        onUpdateContinuousStitchMarker={handleUpdateContinuousStitchMarker}
         onUpdateActivePattern={handleUpdateActivePattern}
       />
     );

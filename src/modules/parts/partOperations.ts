@@ -9,6 +9,7 @@ import {
   type AmigurumiPart,
   type PartTransform,
   type SafetyEyesConfig,
+  type StitchMarkerConfig,
 } from "./types";
 
 /** Menyalin pohon PatternNode secara rekursif dengan ID baru agar part duplikat independen. */
@@ -203,6 +204,28 @@ export function updatePartSafetyEyes(
 }
 
 /**
+ * Memperbarui konfigurasi Titik Awal Round (Stitch Marker) & Geser Spiral pada satu part
+ * tanpa mengubah isi `PatternDocument`.
+ */
+export function updatePartStitchMarker(
+  parts: AmigurumiPart[],
+  partId: string,
+  stitchMarker: StitchMarkerConfig,
+): AmigurumiPart[] {
+  return parts.map((part) =>
+    part.id === partId
+      ? {
+          ...part,
+          appearance: {
+            ...part.appearance,
+            stitchMarker: { ...stitchMarker },
+          },
+        }
+      : part,
+  );
+}
+
+/**
  * Mengubah status visibilitas (`visible`) satu part untuk menampilkan/menyembunyikannya di 3D Preview.
  */
 export function togglePartVisibility(parts: AmigurumiPart[], partId: string): AmigurumiPart[] {
@@ -247,6 +270,9 @@ export function duplicatePart(
     appearance: {
       ...source.appearance,
       safetyEyes: source.appearance.safetyEyes ? { ...source.appearance.safetyEyes } : undefined,
+      stitchMarker: source.appearance.stitchMarker
+        ? { ...source.appearance.stitchMarker }
+        : undefined,
     },
     order: sourceIndex + 1,
     visible: source.visible,

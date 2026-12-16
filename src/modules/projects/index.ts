@@ -6,6 +6,7 @@ export {
   updateProjectDefaultColor,
   updateProjectMetadata,
   updateProjectSafetyEyes,
+  updateProjectStitchMarker,
 } from "./projectOperations";
 export {
   CURRENT_SCHEMA_VERSION,

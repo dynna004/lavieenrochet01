@@ -238,7 +238,10 @@ interface RoundAsymmetryVector {
  * - Pola menumpuk di satu sisi (mis. `4 INC, 26 SC` atau `3 INC, 3 SC, 3 DEC, 3 SC`)
  *   menghasilkan vektor arah yang jelas untuk tonjolan lokal & kemiringan sumbu.
  */
-function computeRoundAsymmetryVector(ops: ExpandedStitchOperation[]): RoundAsymmetryVector {
+function computeRoundAsymmetryVector(
+  ops: ExpandedStitchOperation[],
+  startAngleRad = 0,
+): RoundAsymmetryVector {
   if (ops.length === 0) {
     return {
       netX: 0,
@@ -274,12 +277,12 @@ function computeRoundAsymmetryVector(ops: ExpandedStitchOperation[]): RoundAsymm
 
   for (const op of ops) {
     if (op.opKind === "increase") {
-      const midAngle = ((outCursor + 0.5) / totalProduced) * Math.PI * 2;
+      const midAngle = startAngleRad + ((outCursor + 0.5) / totalProduced) * Math.PI * 2;
       incX += Math.cos(midAngle);
       incZ += Math.sin(midAngle);
       outCursor += 2;
     } else if (op.opKind === "decrease") {
-      const angle = (outCursor / totalProduced) * Math.PI * 2;
+      const angle = startAngleRad + (outCursor / totalProduced) * Math.PI * 2;
       decX += Math.cos(angle);
       decZ += Math.sin(angle);
       outCursor += 1;
@@ -518,6 +521,8 @@ function buildLatheProfile(
   stitchWidth: number,
   stitchHeight: number,
   foundationChain?: FoundationChainSpec,
+  startAngleDeg = 0,
+  spiralDriftStitches = 0,
 ): {
   rings: CrossSectionRing[];
   lathePoints: [number, number][];
@@ -610,6 +615,8 @@ function buildLatheProfile(
   let currentCenterZ = 0;
   let cumulativeLeanX = 0;
   let cumulativeLeanZ = 0;
+  // Sudut titik awal (Beginning of Round) pada Round 1, lalu terakumulasi oleh spiralDriftStitches
+  let currentStartAngleRad = (startAngleDeg * Math.PI) / 180;
 
   for (let i = 0; i < circularRounds.length; i += 1) {
     const round = circularRounds[i];
@@ -619,7 +626,11 @@ function buildLatheProfile(
     const roundOps: ExpandedStitchOpKind[] = roundStitchOps.map((item) => item.opKind);
     const roundHeightMultiplier = roundHeightMultipliers[i];
     const roundStitchHeight = stitchHeight * roundHeightMultiplier;
-    const asymmetry = computeRoundAsymmetryVector(roundStitchOps);
+    if (i > 0 && Math.abs(spiralDriftStitches) > 0.0001) {
+      currentStartAngleRad +=
+        spiralDriftStitches * ((Math.PI * 2) / Math.max(round.calculatedCount, 1));
+    }
+    const asymmetry = computeRoundAsymmetryVector(roundStitchOps, currentStartAngleRad);
 
     if (i > 0) {
       const prevRound = circularRounds[i - 1];
@@ -811,6 +822,7 @@ function buildLatheProfile(
       centerOffset: [Number(currentCenterX.toFixed(4)), Number(currentCenterZ.toFixed(4))],
       leanSlope: [Number(cumulativeLeanX.toFixed(4)), Number(cumulativeLeanZ.toFixed(4))],
       color: colorByNodeId.get(round.nodeId),
+      startAngleRad: Number(currentStartAngleRad.toFixed(5)),
     });
   }
 
@@ -1394,6 +1406,8 @@ export function generateGeometryFromPattern(
   const stitchWidth = options.stitchWidth ?? DEFAULT_STITCH_WIDTH;
   const stitchHeight = options.stitchHeight ?? DEFAULT_STITCH_HEIGHT;
   const radialSegments = options.radialSegments ?? DEFAULT_RADIAL_SEGMENTS;
+  const startAngleDeg = options.startAngleDeg ?? 0;
+  const spiralDriftStitches = options.spiralDriftStitches ?? 0;
 
   if (document.instructions.length === 0) {
     return {
@@ -1651,6 +1665,8 @@ export function generateGeometryFromPattern(
     stitchWidth,
     stitchHeight,
     foundationChain,
+    startAngleDeg,
+    spiralDriftStitches,
   );
   const shellRings = profile.rings.filter((r) => !r.isChainOnly);
   const rawClassification = classifyRingProfile(shellRings, profile.height, profile.maxRadius);

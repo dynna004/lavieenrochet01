@@ -36,9 +36,36 @@ export const DEFAULT_SAFETY_EYES: SafetyEyesConfig = {
   facingAngleDeg: 0,
 };
 
+/**
+ * Konfigurasi Titik Awal Round (Beginning of Round / Stitch Marker) dan pergeseran spiral per round.
+ * Mengatur sudut mulai stitch ke-1, geser spiral per round (seperti rajutan spiral amigurumi nyata),
+ * serta tampilan pin penanda rajutan & garis titik awal di viewport 3D.
+ */
+export interface StitchMarkerConfig {
+  /** Menampilkan pin penanda rajutan (stitch marker) & garis titik awal round di 3D. */
+  showMarker: boolean;
+  /** Sudut mulai stitch ke-1 pada Round 1 dalam derajat (-180°..+180°; 0° = sumbu +X). */
+  startAngleDeg: number;
+  /**
+   * Pergeseran titik awal (spiral drift) per round dalam satuan jumlah stitch (-0.5..+0.5).
+   * `0` = sejajar lurus (joined round), `+0.25` = spiral alami ke kanan, `-0.25` = spiral ke kiri.
+   */
+  spiralDriftStitches: number;
+  /** Warna pin penanda rajutan 3D (default merah cerah "#ef4444"). */
+  markerColor: string;
+}
+
+export const DEFAULT_STITCH_MARKER: StitchMarkerConfig = {
+  showMarker: false,
+  startAngleDeg: 0,
+  spiralDriftStitches: 0,
+  markerColor: "#ef4444",
+};
+
 export interface PartAppearance {
   color: string;
   safetyEyes?: SafetyEyesConfig;
+  stitchMarker?: StitchMarkerConfig;
 }
 
 export interface AmigurumiPart {

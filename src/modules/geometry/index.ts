@@ -14,6 +14,11 @@ export {
   type SafetyEyePlacement,
 } from "./safetyEyes";
 export {
+  computeStitchMarkerPlacements,
+  type StitchMarkerOverlayData,
+  type StitchMarkerPin,
+} from "./stitchMarker";
+export {
   generateStitchInstances,
   MAX_STITCH_INSTANCES_PER_PART,
   sliceLathePointsByRounds,

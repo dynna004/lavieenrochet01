@@ -4,6 +4,7 @@
  * - Mode `continuous`: memetakan satu `continuousPattern` utuh sebagai satu profil 3D tanpa
  *   memecahnya otomatis menjadi bagian anatomi (sesuai docs/05-DATA-MODEL.md Bagian 9).
  */
+import type { StitchMarkerConfig } from "../parts";
 import { createEmptyPatternDocument } from "../pattern-domain";
 import type { Project } from "../projects";
 import { generateGeometryFromPattern } from "./patternToGeometry";
@@ -14,6 +15,20 @@ import type {
   ScenePartRenderItem,
 } from "./types";
 
+function mergeMarkerGeometryOptions(
+  baseOptions: GeometryProfileOptions | undefined,
+  stitchMarker: StitchMarkerConfig | undefined,
+): GeometryProfileOptions | undefined {
+  if (!stitchMarker) {
+    return baseOptions;
+  }
+  return {
+    ...baseOptions,
+    startAngleDeg: baseOptions?.startAngleDeg ?? stitchMarker.startAngleDeg,
+    spiralDriftStitches: baseOptions?.spiralDriftStitches ?? stitchMarker.spiralDriftStitches,
+  };
+}
+
 export function buildSceneAssembly(
   project: Project,
   options?: GeometryProfileOptions,
@@ -23,7 +38,10 @@ export function buildSceneAssembly(
 
   if (project.constructionMode === "continuous") {
     const pattern = project.continuousPattern ?? createEmptyPatternDocument("continuous");
-    const geometry = generateGeometryFromPattern(pattern, options);
+    const geometry = generateGeometryFromPattern(
+      pattern,
+      mergeMarkerGeometryOptions(options, project.appearance.stitchMarker),
+    );
     warnings.push(...geometry.warnings);
 
     parts.push({
@@ -31,6 +49,7 @@ export function buildSceneAssembly(
       name: "Continuous Pattern",
       color: project.appearance.defaultColor,
       safetyEyes: project.appearance.safetyEyes,
+      stitchMarker: project.appearance.stitchMarker,
       visible: true,
       transform: {
         position: [0, 0, 0],
@@ -52,7 +71,10 @@ export function buildSceneAssembly(
   }
 
   for (const part of project.parts) {
-    const geometry = generateGeometryFromPattern(part.pattern, options);
+    const geometry = generateGeometryFromPattern(
+      part.pattern,
+      mergeMarkerGeometryOptions(options, part.appearance.stitchMarker),
+    );
     for (const warning of geometry.warnings) {
       warnings.push(`${part.name}: ${warning}`);
     }
@@ -62,6 +84,7 @@ export function buildSceneAssembly(
       name: part.name,
       color: part.appearance.color,
       safetyEyes: part.appearance.safetyEyes,
+      stitchMarker: part.appearance.stitchMarker,
       visible: part.visible,
       transform: part.transform,
       geometry,

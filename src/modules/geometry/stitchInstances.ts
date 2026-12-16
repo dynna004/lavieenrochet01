@@ -473,7 +473,13 @@ export function generateStitchInstances(
     );
     const totalOut = Math.max(1, expectedProduced);
     const stepAngle = (Math.PI * 2) / totalOut;
-    const spiralOffset = (rIdx % 2) * (stepAngle * 0.35);
+    // Ikuti sudut awal round (`startAngleRad` dari pengaturan Stitch Marker & Geser Spiral).
+    // Jika geser spiral aktif (berbeda dari round sebelumnya), gunakan alur spiral murni tanpa zigzag artifisial.
+    const baseStartAngle = ring.startAngleRad ?? 0;
+    const hasExplicitSpiralDrift =
+      prevRing !== undefined && Math.abs(baseStartAngle - (prevRing.startAngleRad ?? 0)) > 0.0001;
+    const spiralOffset =
+      baseStartAngle + (hasExplicitSpiralDrift ? 0 : (rIdx % 2) * (stepAngle * 0.35));
 
     const computeEllipsePlacement = (angle: number, effectiveRadius: number) => {
       const cosA = Math.cos(angle);
