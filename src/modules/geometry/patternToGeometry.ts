@@ -679,10 +679,16 @@ function buildLatheProfile(
           const hCurr = Math.sqrt(
             Math.max(0, localSphereR * localSphereR - Math.min(uncinchedRadius, localSphereR) ** 2),
           );
-          const dySphere = Math.min(segmentStitchHeight * 0.99, Math.abs(hPrev - hCurr));
-          // Kutub MR/penutup (scShare ≈ 0) diberi lengkung kubah lembut (0.48) agar kepala benar-benar
-          // membulat empuk (bukan gepeng seperti tutup kaleng dan bukan lancip seperti kerucut!)
-          const polarFlatWeight = 0.48 + 0.52 * Math.min(1, scShare / 0.5);
+          // Kubah kepala amigurumi nyata sedikit lebih tinggi/membulat lonjong (egg-dome ~1.24×)
+          // agar area MR -> 6 INC -> 18 -> 24 mengalir luwes membulat, bukan kaku gepeng!
+          const eggDomeFactor = isInOpeningCap ? 1.24 : 1.08;
+          const dySphere = Math.min(
+            segmentStitchHeight * 0.99,
+            Math.abs(hPrev - hCurr) * eggDomeFactor,
+          );
+          const polarFlatWeight = isInOpeningCap
+            ? 0.72 + 0.28 * Math.min(1, scShare / 0.5)
+            : 0.55 + 0.45 * Math.min(1, scShare / 0.5);
           const sphereBlend = 0.96 * polarFlatWeight;
           dy = Math.max(dyLocal, dyLocal * (1 - sphereBlend) + dySphere * sphereBlend);
         } else {
@@ -724,14 +730,14 @@ function buildLatheProfile(
         const hasBalancedBend = incMag > 0 && decMag > 0;
         const isPureIncFlare = incMag > 0 && decMag === 0 && uncinchedRadius > prevUncinchedRadius;
 
-        const bulgeMultiplier = isPureIncFlare ? 1.33 : 0.95;
+        const bulgeMultiplier = isPureIncFlare ? 1.08 : 0.95;
         const rawBulgeScale = (stitchWidth / (2 * Math.PI)) * bulgeMultiplier;
         let bulgeX = asymmetry.netX * rawBulgeScale;
         let bulgeZ = asymmetry.netZ * rawBulgeScale;
 
-        // Untuk pure INC flare, batasi pergeseran ~0.86 * dr agar pantat menonjol bulat padat (tidak terlalu lonjong)
+        // Untuk pure INC flare, batasi pergeseran ~0.69 * dr agar pantat bulat rapi & tidak terlalu lonjong
         const maxLocalShift = isPureIncFlare
-          ? Math.min(Math.max(radius, prevRadius) * 0.4, dr * 0.86 + segmentStitchHeight * 0.31)
+          ? Math.min(Math.max(radius, prevRadius) * 0.32, dr * 0.69 + segmentStitchHeight * 0.25)
           : Math.min(Math.max(radius, prevRadius) * 0.36, dr * 0.92 + segmentStitchHeight * 0.48);
         const bulgeMag = Math.hypot(bulgeX, bulgeZ);
         if (bulgeMag > maxLocalShift && bulgeMag > 0.0001) {
@@ -949,16 +955,12 @@ function buildLatheProfile(
     const nextCount = circularRounds[idx + 1].calculatedCount;
     const isSteadyWall = currCount === prevCount && currCount === nextCount;
 
-    // Efek gembul dakron halus (+3%) khusus pada bagian dinding terlebar di bentuk tertutup berisi dakron
+    // Pelunakan bahu kepala (R5) agar kepala agak lonjong membulat tanpa sudut tabung kaku
     if (isSteadyWall) {
-      if (
-        isClosedOrClosing &&
-        maxRawRadius > firstPlateauRadius + 0.05 &&
-        ring.radius >= maxRawRadius * 0.96
-      ) {
+      if (isClosedOrClosing && firstPlateauEndIdx > 0 && idx === firstPlateauEndIdx + 1) {
         return {
           ...ring,
-          radius: ring.radius * 1.03,
+          radius: ring.radius * 0.985,
         };
       }
       return ring;
@@ -975,16 +977,18 @@ function buildLatheProfile(
       return ring;
     }
 
-    // Ring bahu tepat di ujung kubah (mis. R4 pada kepala 24 SC) dibulatkan sangat tipis (0.965×)
-    // agar transisi dari kubah kepala ke dinding tegak R5 melengkung mulus tanpa sudut bahu patah!
-    if (
-      isClosedOrClosing &&
-      ((idx === firstPlateauEndIdx && currCount === nextCount) ||
-        (idx === lastPlateauStartIdx && currCount === prevCount))
-    ) {
+    // Ring bahu tepat di ujung kubah (mis. R4 pada kepala 24 SC) dibulatkan lembut (0.925× pada kubah kepala,
+    // 0.96× pada kubah penutup) agar kepala melengkung lonjong membulat tanpa sudut bahu tabung yang kaku!
+    if (isClosedOrClosing && idx === firstPlateauEndIdx && currCount === nextCount) {
       return {
         ...ring,
-        radius: ring.radius * 0.965,
+        radius: ring.radius * 0.925,
+      };
+    }
+    if (isClosedOrClosing && idx === lastPlateauStartIdx && currCount === prevCount) {
+      return {
+        ...ring,
+        radius: ring.radius * 0.96,
       };
     }
 
@@ -997,14 +1001,15 @@ function buildLatheProfile(
     if (u >= 0.99 || u <= 0.05) {
       return ring;
     }
+    const localConvexStrength = isOpeningCapRing ? convexRoundStrength * 0.65 : convexRoundStrength;
     const roundedU =
-      u * (1 - convexRoundStrength) + Math.sin((u * Math.PI) / 2) * convexRoundStrength;
+      u * (1 - localConvexStrength) + Math.sin((u * Math.PI) / 2) * localConvexStrength;
     let nextRadius = refPeakR * roundedU;
 
     // Pastikan jarak radial dari kutub MR (`idx === 1`) tidak pernah melar terlalu jauh dari `R1`
     // agar sambungan `MR -> 6 INC` selalu rapat (~1 panjang stitch) tanpa celah kosong!
     if (idx === 1 && circularRounds[0].startsWithMagicRing) {
-      const maxFromPole = tensionRings[0].radius + stitchWidth * 1.12;
+      const maxFromPole = tensionRings[0].radius + stitchWidth * 1.08;
       nextRadius = Math.min(nextRadius, maxFromPole);
     }
 
@@ -1062,12 +1067,12 @@ function buildLatheProfile(
     firstRound.startsWithMagicRing || firstRound.calculatedCount <= 8 || hasFoundationChain;
   let bottomCapY = firstRing.y;
   if (shouldCloseBottom) {
-    // Kubah tutup MR lembut (0.09× pada bentuk tertutup, 0.03× pada cakram datar) + bahu tangen horizontal
-    // sehingga puncak kepala benar-benar membulat empuk tanpa lancip dan tanpa gepeng datar!
-    const bottomDrop = isClosedOrClosing ? firstStitchHeight * 0.09 : firstStitchHeight * 0.03;
+    // Kubah tutup MR lembut membulat lonjong (0.13× pada bentuk tertutup, 0.03× pada cakram datar)
+    // dengan bahu tangen horizontal sehingga puncak kepala membulat luwes tanpa kaku & tanpa lancip!
+    const bottomDrop = isClosedOrClosing ? firstStitchHeight * 0.13 : firstStitchHeight * 0.03;
     bottomCapY = firstRing.y - bottomDrop;
     rawPoints.push([0, bottomCapY]);
-    rawPoints.push([firstRing.radius * 0.72, bottomCapY]);
+    rawPoints.push([firstRing.radius * 0.62, bottomCapY]);
   }
 
   // Untuk pola 1 round saja, beri ketebalan empuk minimal agar terlihat seperti cakram rajutan

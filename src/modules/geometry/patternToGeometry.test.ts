@@ -55,8 +55,8 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
     const polarDy = geom.rings[1].y - geom.rings[0].y;
     const shoulderDy = geom.rings[3].y - geom.rings[2].y;
     const crownDy = geom.rings[7].y - geom.rings[6].y;
-    expect(polarDy).toBeLessThan(shoulderDy * 0.35);
-    expect(crownDy).toBeLessThan(shoulderDy * 0.35);
+    expect(polarDy).toBeLessThan(shoulderDy * 0.5);
+    expect(crownDy).toBeLessThan(shoulderDy * 0.45);
 
     // MR (R1) -> 6 INC (R2) stays tightly connected (~1 stitch length, no wide gap around Magic Ring)
     const mrToIncStep = Math.hypot(
@@ -466,7 +466,7 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
       flareDy,
     );
     expect(buttSideStepR9ToR10).toBeLessThan(0.27);
-    expect(bodyWall.centerOffset?.[0] ?? 0).toBeGreaterThan(0.18);
+    expect(bodyWall.centerOffset?.[0] ?? 0).toBeGreaterThan(0.15);
 
     // Symmetric closing DEC (R16..R19) pulls back toward center underneath the butt bulge so the butt pops out cleanly
     const closingEnd = chick.rings[18]; // Round 19: (SC, DEC) x6 (12)
