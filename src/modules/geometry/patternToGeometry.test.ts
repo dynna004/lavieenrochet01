@@ -445,15 +445,26 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
     // Head (24 SC) stays distinctly narrower than the plump 36 SC body (not inflated into a uniform tube)
     expect(bodyWall.radius / headWall.radius).toBeGreaterThan(1.48);
 
-    // Head dome (MR R1 -> R4) has rounded spherical depth (not a flat pancake lid)
-    // and MR (R1) -> 6 INC (R2) stays tightly connected without a wide gap
+    // Head dome (MR R1 -> R4) has smooth, gently elongated oval depth (not a flat pancake lid, not overly pointy)
+    // and every opening step (R1->R2, R2->R3, R3->R4) stays tightly spaced (~1 stitch) with no R2->R3 gap
     const headDomeHeight = chick.rings[3].y - chick.rings[0].y;
     expect(headDomeHeight).toBeGreaterThan(headWall.radius * 0.5);
+    expect(headDomeHeight).toBeLessThan(headWall.radius * 0.56);
     const mrToIncStep = Math.hypot(
       chick.rings[1].radius - chick.rings[0].radius,
       chick.rings[1].y - chick.rings[0].y,
     );
+    const r2ToR3Step = Math.hypot(
+      chick.rings[2].radius - chick.rings[1].radius,
+      chick.rings[2].y - chick.rings[1].y,
+    );
+    const r3ToR4Step = Math.hypot(
+      chick.rings[3].radius - chick.rings[2].radius,
+      chick.rings[3].y - chick.rings[2].y,
+    );
     expect(mrToIncStep).toBeLessThan(0.24);
+    expect(r2ToR3Step).toBeLessThan(0.24);
+    expect(r3ToR4Step).toBeLessThan(0.24);
 
     // Round 9 -> Round 10 (+10 clustered INC) pulls R10 snugly toward R9 so the butt curves smoothly without a flat shelf or gap
     const flareDy = flareRound.y - neckBeforeFlare.y;
@@ -475,6 +486,6 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
 
     // Overall chick height stays chubby & compact relative to body diameter (not a tall skinny tube)
     const bodyDiameter = bodyWall.radius * 2;
-    expect(chick.height / bodyDiameter).toBeLessThan(1.38);
+    expect(chick.height / bodyDiameter).toBeLessThan(1.45);
   });
 });
