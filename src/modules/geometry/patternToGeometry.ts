@@ -673,7 +673,15 @@ function buildLatheProfile(
       }
     }
   }
-  const hasElongatedHeadPlateau = isClosedOrClosing && firstPlateauRunLength >= 3;
+  // Pembulatan lonjong-telur khusus untuk kepala kompak (<= 24 SC / <= 3 langkah increase dari MR)
+  // yang berdinding lurus panjang (mis. kepala bebek 24 SC R4..R9), dengan transisi halus [0..1]
+  // alih-alih lonjakan biner. Untuk kubah lebar (>= 30 SC seperti 36 SC R1..R6), kubah sudah
+  // membulat penuh secara alami sehingga tidak boleh dipersempit menjadi lonjong saat R7 -> R8!
+  const isCompactHeadCap = firstPlateauEndIdx > 0 && firstPlateauEndIdx <= 3;
+  const elongatedHeadBlend =
+    isClosedOrClosing && isCompactHeadCap && firstPlateauRunLength > 2
+      ? Math.min(1, (firstPlateauRunLength - 2) / 2)
+      : 0;
   let lastPlateauStartIdx = -1;
   if (hasDecrease) {
     for (let idx = uncinchedRadii.length - 2; idx >= 0; idx -= 1) {
@@ -783,18 +791,17 @@ function buildLatheProfile(
             Math.max(0, localSphereR * localSphereR - Math.min(uncinchedRadius, localSphereR) ** 2),
           );
           // Kubah kepala amigurumi nyata sedikit lebih tinggi/membulat lonjong:
-          // pada kepala berdinding panjang (>= 3 round tetap), tonjolkan pucuk kepala secara lembut
-          // agar tampak seperti telur membulat alami (bukan tabung tumpul dan tidak terlalu menonjol!).
-          const eggDomeFactor = isInOpeningCap ? (hasElongatedHeadPlateau ? 1.5 : 1.24) : 1.08;
-          const dyCapFactor = isInOpeningCap && hasElongatedHeadPlateau ? 1.02 : 0.99;
+          // pada kepala kompak berdinding panjang (elongatedHeadBlend > 0), tonjolkan pucuk kepala
+          // secara halus & proporsional tanpa lonjakan mendadak antar-round.
+          const eggDomeFactor = isInOpeningCap ? 1.24 + (1.5 - 1.24) * elongatedHeadBlend : 1.08;
+          const dyCapFactor = isInOpeningCap ? 0.99 + (1.02 - 0.99) * elongatedHeadBlend : 0.99;
           const dySphere = Math.min(
             segmentStitchHeight * dyCapFactor,
             Math.abs(hPrev - hCurr) * eggDomeFactor,
           );
+          const openingPolarBase = 0.72 + (0.86 - 0.72) * elongatedHeadBlend;
           const polarFlatWeight = isInOpeningCap
-            ? hasElongatedHeadPlateau
-              ? 0.86 + 0.14 * Math.min(1, scShare / 0.5)
-              : 0.72 + 0.28 * Math.min(1, scShare / 0.5)
+            ? openingPolarBase + (1 - openingPolarBase) * Math.min(1, scShare / 0.5)
             : 0.55 + 0.45 * Math.min(1, scShare / 0.5);
           const sphereBlend = 0.96 * polarFlatWeight;
           dy = Math.max(dyLocal, dyLocal * (1 - sphereBlend) + dySphere * sphereBlend);
@@ -1066,19 +1073,19 @@ function buildLatheProfile(
     const nextCount = circularRounds[idx + 1].calculatedCount;
     const isSteadyWall = currCount === prevCount && currCount === nextCount;
 
-    // Pelunakan sisi atas kepala (R5 & R6) agar kepala tidak terasa tabung melainkan melengkung luwes seperti telur
+    // Pelunakan sisi atas kepala kompak (R5 & R6) agar kepala tidak terasa tabung melainkan melengkung luwes seperti telur
     // dengan jarak antar-round yang seragam (~1 panjang stitch) dari R1 hingga dinding penuh kepala.
     if (isSteadyWall) {
-      if (hasElongatedHeadPlateau && idx === firstPlateauEndIdx + 1) {
+      if (elongatedHeadBlend > 0 && idx === firstPlateauEndIdx + 1) {
         return {
           ...ring,
-          radius: ring.radius * 0.955,
+          radius: ring.radius * (1 - 0.045 * elongatedHeadBlend),
         };
       }
-      if (hasElongatedHeadPlateau && idx === firstPlateauEndIdx + 2) {
+      if (elongatedHeadBlend > 0 && idx === firstPlateauEndIdx + 2) {
         return {
           ...ring,
-          radius: ring.radius * 0.99,
+          radius: ring.radius * (1 - 0.01 * elongatedHeadBlend),
         };
       }
       return ring;
@@ -1095,12 +1102,12 @@ function buildLatheProfile(
       return ring;
     }
 
-    // Ring bahu tepat di ujung kubah (mis. R4 pada kepala 24 SC) dibulatkan progresif (0.875× pada kepala panjang)
-    // agar transisi R1 -> R2 -> R3 -> R4 -> R5 melengkung telur yang rata tanpa celah di R2 -> R3!
+    // Ring bahu tepat di ujung kubah (mis. R4 pada kepala 24 SC) dibulatkan progresif
+    // agar transisi kubah -> dinding melengkung halus tanpa sudut patah.
     if (isClosedOrClosing && idx === firstPlateauEndIdx && currCount === nextCount) {
       return {
         ...ring,
-        radius: ring.radius * (hasElongatedHeadPlateau ? 0.875 : 0.935),
+        radius: ring.radius * (0.935 - 0.06 * elongatedHeadBlend),
       };
     }
     if (
@@ -1124,23 +1131,20 @@ function buildLatheProfile(
     if (u >= 0.99 || u <= 0.05) {
       return ring;
     }
-    // Pada kepala memanjang, jaga R2-R3 tetap ramping membulat progresif (~0.865×) sehingga tidak terjadi
+    // Pada kepala kompak memanjang, jaga R2-R3 tetap ramping membulat progresif sehingga tidak terjadi
     // lompatan lebar antara R2 (yang ditahan dekat MR) dan R3.
     const localConvexStrength = isOpeningCapRing
-      ? hasElongatedHeadPlateau
-        ? 0
-        : convexRoundStrength * 0.65
+      ? convexRoundStrength * 0.65 * (1 - elongatedHeadBlend)
       : convexRoundStrength;
     const roundedU =
       u * (1 - localConvexStrength) + Math.sin((u * Math.PI) / 2) * localConvexStrength;
     let nextRadius =
-      refPeakR * roundedU * (isOpeningCapRing && hasElongatedHeadPlateau ? 0.865 : 1.0);
+      refPeakR * roundedU * (isOpeningCapRing ? 1.0 - 0.135 * elongatedHeadBlend : 1.0);
 
     // Pastikan jarak radial dari kutub MR (`idx === 1`) tidak pernah melar terlalu jauh dari `R1`
     // agar sambungan `MR -> 6 INC` selalu rapat (~1 panjang stitch) tanpa celah kosong!
     if (idx === 1 && circularRounds[0].startsWithMagicRing) {
-      const maxFromPole =
-        tensionRings[0].radius + stitchWidth * (hasElongatedHeadPlateau ? 0.97 : 1.08);
+      const maxFromPole = tensionRings[0].radius + stitchWidth * (1.08 - 0.11 * elongatedHeadBlend);
       nextRadius = Math.min(nextRadius, maxFromPole);
     }
 
@@ -1198,11 +1202,11 @@ function buildLatheProfile(
     };
   });
 
-  // Penjagaan panjang benang fisik pada kubah kepala memanjang (R1 -> R2 -> R3 -> R4):
+  // Penjagaan panjang benang fisik pada kubah kepala kompak memanjang (R1 -> R2 -> R3 -> R4):
   // setelah radius kubah dirampingkan menjadi kurva telur, pastikan panjang langkah 3D tiap round
   // (`hypot(dr, dy)`) tetap seragam rapat (~1,18× tinggi 1 stitch) agar tidak ada celah renggang di R2 -> R3!
   if (
-    hasElongatedHeadPlateau &&
+    elongatedHeadBlend > 0 &&
     firstPlateauEndIdx > 0 &&
     relaxedRings.length > firstPlateauEndIdx
   ) {
@@ -1223,7 +1227,8 @@ function buildLatheProfile(
           const snugDy = Math.sqrt(Math.max(0, maxCapStep * maxCapStep - dr * dr));
           const minDy = segLen * FLAT_CIRCLE_MIN_VERTICAL_RATIO;
           const clampedDy = Math.max(minDy, Math.min(originalDy, snugDy));
-          accumulatedYShift += clampedDy - originalDy;
+          const blendedDy = originalDy + (clampedDy - originalDy) * elongatedHeadBlend;
+          accumulatedYShift += blendedDy - originalDy;
         }
       }
 
@@ -1256,11 +1261,9 @@ function buildLatheProfile(
   if (shouldCloseBottom) {
     // Kubah tutup MR lembut membulat lonjong dengan bahu tangen horizontal lebar
     // sehingga pucuk kepala membulat halus alami tanpa lancip & tanpa kaku!
-    const bottomDrop = hasElongatedHeadPlateau
-      ? firstStitchHeight * 0.16
-      : isClosedOrClosing
-        ? firstStitchHeight * 0.13
-        : firstStitchHeight * 0.03;
+    const bottomDrop = isClosedOrClosing
+      ? firstStitchHeight * (0.13 + 0.03 * elongatedHeadBlend)
+      : firstStitchHeight * 0.03;
     bottomCapY = firstRing.y - bottomDrop;
     rawPoints.push([0, bottomCapY]);
     rawPoints.push([firstRing.radius * 0.7, bottomCapY]);

@@ -518,4 +518,42 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
     expect(partialStuffed.rings[3].y - partialStuffed.rings[0].y).toBeCloseTo(headDomeHeight, 3);
     expect(partialStuffed.rings[2].radius).toBeCloseTo(chick.rings[2].radius, 3);
   });
+
+  it("keeps wide 36 SC stuffed domes plump and stable from Round 7 to Round 8 without sudden elongation", () => {
+    const base7 = [
+      "Round 1: MR 6 SC",
+      "Round 2: 6 INC",
+      "Round 3: (SC, INC) x6",
+      "Round 4: (2 SC, INC) x6",
+      "Round 5: (3 SC, INC) x6",
+      "Round 6: (4 SC, INC) x6",
+      "Round 7: 36 SC",
+    ];
+    const geom7 = generateGeometryFromPattern(parseValid(base7.join("\n")), {
+      stuffingMode: "stuffed",
+    });
+    const geom8 = generateGeometryFromPattern(parseValid([...base7, "Round 8: 36 SC"].join("\n")), {
+      stuffingMode: "stuffed",
+    });
+    const geom9 = generateGeometryFromPattern(
+      parseValid([...base7, "Round 8: 36 SC", "Round 9: 36 SC"].join("\n")),
+      { stuffingMode: "stuffed" },
+    );
+
+    // Adding Round 8 and Round 9 steady 36 SC walls must NOT abruptly warp or narrow Rounds 1..6
+    const domeHeight7 = geom7.rings[5].y - geom7.rings[0].y;
+    const domeHeight8 = geom8.rings[5].y - geom8.rings[0].y;
+    const domeHeight9 = geom9.rings[5].y - geom9.rings[0].y;
+    expect(domeHeight8).toBeCloseTo(domeHeight7, 3);
+    expect(domeHeight9).toBeCloseTo(domeHeight7, 3);
+
+    for (let idx = 0; idx < 6; idx += 1) {
+      expect(geom8.rings[idx].radius).toBeCloseTo(geom7.rings[idx].radius, 3);
+      expect(geom9.rings[idx].radius).toBeCloseTo(geom7.rings[idx].radius, 3);
+    }
+
+    // Dome stays round and plump (not squashed into a skinny pointy cone)
+    expect(geom8.rings[3].radius).toBeGreaterThan(geom8.rings[7].radius * 0.65);
+    expect(domeHeight8 / geom8.rings[7].radius).toBeLessThan(0.66);
+  });
 });
