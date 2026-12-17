@@ -259,19 +259,12 @@ describe("3D Preview & Part Assembly (T-08, T-09)", () => {
   });
 
   it("toggles stitch marker (BOR), adjusts start angle and spiral drift, and persists across reload", async () => {
-    const factory = new IDBFactory();
-    const dbName = `amigurumi-bor-test-${Math.random().toString(36).slice(2)}`;
-    const repo = new IndexedDbProjectRepository({ dbName, indexedDbFactory: factory });
+    const { factory, dbName, unmount } = await createAndOpenProject(
+      "bor-marker-db",
+      "Spiral Chick",
+    );
 
-    const { unmount } = render(<App repository={repo} />);
-
-    await screen.findByText("No projects yet");
-    fireEvent.change(screen.getByPlaceholderText("e.g., Pastel Bunny"), {
-      target: { value: "Spiral Chick" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
-
-    fireEvent.click(await screen.findByRole("tab", { name: "Text Editor" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
     const textarea = screen.getByLabelText("Crochet pattern text editor");
     fireEvent.change(textarea, {
       target: { value: "Round 1: MR 6 SC\nRound 2: 6 INC\nRound 3: 4 INC, 8 SC" },
@@ -304,5 +297,49 @@ describe("3D Preview & Part Assembly (T-08, T-09)", () => {
       "aria-pressed",
       "true",
     );
+  });
+
+  it("switches 3D stuffing mode (Auto / Dakron / Open) and persists selection across reload", async () => {
+    const { factory, dbName, unmount } = await createAndOpenProject("stuffing-mode-db", "Head WIP");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    const textarea = screen.getByLabelText("Crochet pattern text editor");
+    fireEvent.change(textarea, {
+      target: {
+        value: [
+          "Round 1: MR 6 SC",
+          "Round 2: 6 INC",
+          "Round 3: (SC, INC) x6",
+          "Round 4: (2 SC, INC) x6",
+          "Round 5: 24 SC",
+          "Round 6: 24 SC",
+          "Round 7: 24 SC",
+        ].join("\n"),
+      },
+    });
+    fireEvent.blur(textarea);
+    expect(screen.getByLabelText("3D preview status")).toHaveTextContent("Ready");
+
+    // Default mode is Auto
+    const autoBtn = screen.getByRole("button", { name: "Auto" });
+    const dakronBtn = screen.getByRole("button", { name: "Dakron" });
+    expect(autoBtn).toHaveAttribute("aria-pressed", "true");
+    expect(dakronBtn).toHaveAttribute("aria-pressed", "false");
+
+    // Switch to Dakron (stuffed) so in-progress R1..R7 domes like a stuffed amigurumi head
+    fireEvent.click(dakronBtn);
+    expect(dakronBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/fill: stuffed/)).toBeInTheDocument();
+
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+
+    // Reload from IndexedDB and verify Dakron mode persisted
+    unmount();
+    const reloadedRepo = new IndexedDbProjectRepository({ dbName, indexedDbFactory: factory });
+    render(<App repository={reloadedRepo} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(screen.getByText(/fill: stuffed/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dakron" })).toHaveAttribute("aria-pressed", "true");
   });
 });

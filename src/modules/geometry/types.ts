@@ -4,7 +4,8 @@
  * (`CrossSectionRing` dan `lathePoints`) yang nantinya dirender oleh `src/modules/scene/`.
  */
 import type { PartTransform, SafetyEyesConfig, StitchMarkerConfig } from "../parts";
-import type { StitchKind } from "../pattern-domain";
+import type { StitchKind, StitchLoop } from "../pattern-domain";
+import type { StuffingMode } from "../projects";
 
 /** Status kesiapan geometri untuk 1 bagian atau keseluruhan scene. */
 export type GeometryStatus = "empty" | "ready" | "partial" | "unsupported" | "error";
@@ -27,7 +28,7 @@ export type ShapeClassification =
 /** Jenis operasi per stitch yang diekspansi dalam 1 Round untuk sambungan 3D akurat. */
 export type ExpandedStitchOpKind = "normal" | "increase" | "decrease" | "chain";
 
-/** Detail operasi stitch individual termasuk jenis stitch (SC/HDC/DC/SL_ST), rasio tinggi, dan warna. */
+/** Detail operasi stitch individual termasuk jenis stitch (SC/HDC/DC/SL_ST), rasio tinggi, loop, dan warna. */
 export interface ExpandedStitchOperation {
   opKind: ExpandedStitchOpKind;
   stitchKind: StitchKind;
@@ -35,6 +36,8 @@ export interface ExpandedStitchOperation {
   heightMultiplier: number;
   /** Warna benang khusus untuk stitch ini (mewarisi blok puzzle -> repeat -> round). */
   color?: string;
+  /** Modifier loop ("FLO" / "BLO") untuk stitch ini (mewarisi blok -> repeat -> round). */
+  loop?: StitchLoop;
 }
 
 /** Satu cincin penampang (cross-section) yang mewakili 1 Round pada sumbu vertikal Y. */
@@ -62,6 +65,8 @@ export interface CrossSectionRing {
   isChainOnly?: boolean;
   /** Warna benang khusus untuk round ini jika diatur pengguna; kosong berarti ikut warna part. */
   color?: string;
+  /** Modifier loop dominan untuk ring ini ("BLO" membentuk crease/tekukan tajam, "FLO" membentuk flare keluar). */
+  dominantLoop?: StitchLoop;
   /** Sudut mulai stitch ke-1 (Beginning of Round) pada round ini dalam radian (termasuk geser spiral). */
   startAngleRad?: number;
 }
@@ -78,6 +83,8 @@ export interface GeometryProfileOptions {
   startAngleDeg?: number;
   /** Pergeseran titik awal (spiral drift) per round dalam satuan stitch (-0.5..+0.5). */
   spiralDriftStitches?: number;
+  /** Mode bentuk pengisian 3D: otomatis ("auto"), selalu isi dakron ("stuffed"), atau terbuka datar ("open"). */
+  stuffingMode?: StuffingMode;
 }
 
 /** Hasil pemetaan 1 PatternDocument menjadi data profil geometri 3D. */

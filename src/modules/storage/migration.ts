@@ -13,7 +13,12 @@ import {
   type Vector3Tuple,
 } from "../parts";
 import { createEmptyPatternDocument, type PatternDocument } from "../pattern-domain";
-import { CURRENT_SCHEMA_VERSION, type ConstructionMode, type Project } from "../projects";
+import {
+  CURRENT_SCHEMA_VERSION,
+  type ConstructionMode,
+  type Project,
+  type StuffingMode,
+} from "../projects";
 import { StorageError } from "./types";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -30,6 +35,13 @@ function isVector3Tuple(value: unknown): value is Vector3Tuple {
 
 function isConstructionMode(value: unknown): value is ConstructionMode {
   return value === "part-based" || value === "continuous";
+}
+
+function validateStuffingMode(value: unknown): StuffingMode | undefined {
+  if (value === "auto" || value === "stuffed" || value === "open") {
+    return value;
+  }
+  return undefined;
 }
 
 /** Memvalidasi konfigurasi opsional Safety Eyes dari penyimpanan lokal secara aman. */
@@ -296,6 +308,9 @@ export function migrateProjectRecord(raw: unknown): Project {
   const projectStitchMarker = appearanceRecord
     ? validateStitchMarker(appearanceRecord.stitchMarker)
     : undefined;
+  const projectStuffingMode = appearanceRecord
+    ? validateStuffingMode(appearanceRecord.stuffingMode)
+    : undefined;
 
   const fallbackIso = new Date().toISOString();
   const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : fallbackIso;
@@ -315,6 +330,7 @@ export function migrateProjectRecord(raw: unknown): Project {
       defaultColor,
       ...(projectSafetyEyes ? { safetyEyes: projectSafetyEyes } : {}),
       ...(projectStitchMarker ? { stitchMarker: projectStitchMarker } : {}),
+      ...(projectStuffingMode ? { stuffingMode: projectStuffingMode } : {}),
     },
     schemaVersion: CURRENT_SCHEMA_VERSION,
     createdAt,

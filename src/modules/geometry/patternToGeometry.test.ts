@@ -487,5 +487,35 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
     // Overall chick height stays chubby & compact relative to body diameter (not a tall skinny tube)
     const bodyDiameter = bodyWall.radius * 2;
     expect(chick.height / bodyDiameter).toBeLessThan(1.45);
+
+    // In-progress R1..R7 head (no DEC yet):
+    // - "auto" / "open" keeps a flat-bottomed open bowl
+    // - "stuffed" (Dakron) matches the exact rounded MR head dome of the full 19-round chick!
+    const partialHeadDoc = parseValid(
+      [
+        "Round 1 [#c80404]: MR 6 SC",
+        "Round 2: 6 INC",
+        "Round 3: (SC, INC) x6",
+        "Round 4: (2 SC, INC) x6",
+        "Round 5: 24 SC",
+        "Round 6: 24 SC",
+        "Round 7: 24 SC",
+      ].join("\n"),
+    );
+    const partialAuto = generateGeometryFromPattern(partialHeadDoc, { stuffingMode: "auto" });
+    const partialOpen = generateGeometryFromPattern(partialHeadDoc, { stuffingMode: "open" });
+    const partialStuffed = generateGeometryFromPattern(partialHeadDoc, {
+      stuffingMode: "stuffed",
+    });
+
+    // Open / auto starts flat at MR -> 6 INC, whereas Dakron ("stuffed") domes just like the full chick
+    expect(partialAuto.rings[1].y - partialAuto.rings[0].y).toBeLessThan(0.03);
+    expect(partialOpen.rings[1].y - partialOpen.rings[0].y).toBeLessThan(0.03);
+    expect(partialStuffed.rings[1].y - partialStuffed.rings[0].y).toBeCloseTo(
+      chick.rings[1].y - chick.rings[0].y,
+      3,
+    );
+    expect(partialStuffed.rings[3].y - partialStuffed.rings[0].y).toBeCloseTo(headDomeHeight, 3);
+    expect(partialStuffed.rings[2].radius).toBeCloseTo(chick.rings[2].radius, 3);
   });
 });

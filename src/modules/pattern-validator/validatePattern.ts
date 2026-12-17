@@ -24,6 +24,7 @@ interface SequenceEvalResult {
   hasChain: boolean;
   hasSlipStitch: boolean;
   hasWorkingStitch: boolean;
+  hasLoopModifier: boolean;
 }
 
 interface EvalContext {
@@ -45,6 +46,7 @@ function evaluateSequence(
   let hasChain = false;
   let hasSlipStitch = false;
   let hasWorkingStitch = false;
+  let hasLoopModifier = false;
 
   if (depth > MAX_REPEAT_NESTING) {
     ctx.diagnostics.push({
@@ -53,7 +55,15 @@ function evaluateSequence(
       message: `Repeat nesting depth exceeds maximum allowed (${MAX_REPEAT_NESTING}).`,
       line: ctx.line,
     });
-    return { consumed, produced, hasMagicRing, hasChain, hasSlipStitch, hasWorkingStitch };
+    return {
+      consumed,
+      produced,
+      hasMagicRing,
+      hasChain,
+      hasSlipStitch,
+      hasWorkingStitch,
+      hasLoopModifier,
+    };
   }
 
   for (let i = 0; i < nodes.length; i += 1) {
@@ -85,6 +95,10 @@ function evaluateSequence(
             nodeId: node.id,
           });
           break;
+        }
+
+        if (node.loop) {
+          hasLoopModifier = true;
         }
 
         if (node.kind === "SL_ST") {
@@ -123,6 +137,10 @@ function evaluateSequence(
           break;
         }
 
+        if (node.loop) {
+          hasLoopModifier = true;
+        }
+
         hasWorkingStitch = true;
         consumed += ctx.startsWithMagicRing ? 0 : node.count;
         produced += node.count * 2;
@@ -139,6 +157,10 @@ function evaluateSequence(
             nodeId: node.id,
           });
           break;
+        }
+
+        if (node.loop) {
+          hasLoopModifier = true;
         }
 
         if (ctx.startsWithMagicRing) {
@@ -206,6 +228,10 @@ function evaluateSequence(
           break;
         }
 
+        if (node.loop) {
+          hasLoopModifier = true;
+        }
+
         const inner = evaluateSequence(node.children, ctx, depth + 1, false);
         consumed += inner.consumed * node.times;
         produced += inner.produced * node.times;
@@ -213,6 +239,7 @@ function evaluateSequence(
         hasChain = hasChain || inner.hasChain;
         hasSlipStitch = hasSlipStitch || inner.hasSlipStitch;
         hasWorkingStitch = hasWorkingStitch || inner.hasWorkingStitch;
+        hasLoopModifier = hasLoopModifier || inner.hasLoopModifier;
         break;
       }
 
@@ -234,7 +261,15 @@ function evaluateSequence(
     }
   }
 
-  return { consumed, produced, hasMagicRing, hasChain, hasSlipStitch, hasWorkingStitch };
+  return {
+    consumed,
+    produced,
+    hasMagicRing,
+    hasChain,
+    hasSlipStitch,
+    hasWorkingStitch,
+    hasLoopModifier,
+  };
 }
 
 /**
@@ -354,6 +389,17 @@ export function validatePatternDocument(document: PatternDocument): PatternValid
       0,
       true,
     );
+
+    if (startsWithMagicRing && (node.loop !== undefined || evalResult.hasLoopModifier)) {
+      roundDiagnostics.push({
+        code: "LOOP_IN_MAGIC_RING",
+        severity: "warning",
+        message:
+          "FLO/BLO loop modifier is normally worked into loops of a previous round rather than directly into a Magic Ring (MR).",
+        line,
+        nodeId: node.id,
+      });
+    }
 
     const inputCount = startsWithMagicRing ? null : previousProduced;
     const calculatedCount = evalResult.produced;

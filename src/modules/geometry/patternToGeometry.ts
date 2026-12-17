@@ -14,8 +14,9 @@
  *    - Jika pola mencampur `Round` dan `Row`, `Round` tetap dirender dengan status `"partial"`
  *      disertai peringatan bahwa bagian `Row` dilewati.
  */
-import type { PatternDocument, PatternNode, StitchKind } from "../pattern-domain";
+import type { PatternDocument, PatternNode, StitchKind, StitchLoop } from "../pattern-domain";
 import { validatePatternDocument, type RoundValidationMetrics } from "../pattern-validator";
+import type { StuffingMode } from "../projects";
 import type {
   CrossSectionRing,
   ExpandedStitchOperation,
@@ -66,38 +67,91 @@ const FLAT_CIRCLE_MIN_VERTICAL_RATIO = 0.06;
 /**
  * Penghalusan kurva Chaikin (corner-cutting subdivision) agar sudut patah antar-round
  * membulat organik & empuk seperti amigurumi yang sudah diisi dakron (fiberfill).
- * Titik ujung pertama & terakhir dipertahankan agar kutub MR / bukaan mangkok tetap akurat.
+ * Titik ujung pertama & terakhir, serta titik crease tajam (`sharpIndices`, mis. transisi BLO),
+ * dipertahankan agar kutub MR, bukaan mangkok, dan tekukan BLO tetap akurat.
  */
-function smoothProfileChaikin(points: [number, number][], passes = 2): [number, number][] {
+function smoothProfileChaikin(
+  points: [number, number][],
+  passes = 2,
+  sharpIndices?: Set<number>,
+): [number, number][] {
   if (points.length < 3) {
     return points;
   }
 
-  let current = points;
+  let current: Array<{ pt: [number, number]; sharp: boolean }> = points.map((pt, idx) => ({
+    pt,
+    sharp: Boolean(sharpIndices?.has(idx)),
+  }));
+
   for (let pass = 0; pass < passes; pass += 1) {
-    const next: [number, number][] = [current[0]];
+    const next: Array<{ pt: [number, number]; sharp: boolean }> = [current[0]];
     for (let i = 0; i < current.length - 1; i += 1) {
-      const [r0, y0] = current[i];
-      const [r1, y1] = current[i + 1];
-      next.push([r0 * 0.75 + r1 * 0.25, y0 * 0.75 + y1 * 0.25]);
-      next.push([r0 * 0.25 + r1 * 0.75, y0 * 0.25 + y1 * 0.75]);
+      const a = current[i];
+      const b = current[i + 1];
+      if (i > 0 && a.sharp) {
+        next.push(a);
+      }
+      const [r0, y0] = a.pt;
+      const [r1, y1] = b.pt;
+      next.push({ pt: [r0 * 0.75 + r1 * 0.25, y0 * 0.75 + y1 * 0.25], sharp: false });
+      next.push({ pt: [r0 * 0.25 + r1 * 0.75, y0 * 0.25 + y1 * 0.75], sharp: false });
     }
     next.push(current[current.length - 1]);
     current = next;
   }
 
-  return current;
+  return current.map((item) => item.pt);
+}
+
+/**
+ * Menentukan modifier loop dominan (`BLO` / `FLO`) dalam 1 round/row berdasarkan
+ * mayoritas (>= 50%) stitch kerja hasil, untuk membentuk efek crease BLO atau flare FLO di profil 3D.
+ */
+function computeDominantLoop(
+  ops: ExpandedStitchOperation[],
+  fallbackLoop?: StitchLoop,
+): StitchLoop | undefined {
+  let bloWeight = 0;
+  let floWeight = 0;
+  let totalWeight = 0;
+
+  for (const op of ops) {
+    if (op.opKind === "chain") {
+      continue;
+    }
+    const weight = op.opKind === "increase" ? 2 : 1;
+    totalWeight += weight;
+    if (op.loop === "BLO") {
+      bloWeight += weight;
+    } else if (op.loop === "FLO") {
+      floWeight += weight;
+    }
+  }
+
+  if (totalWeight === 0) {
+    return fallbackLoop;
+  }
+  if (bloWeight >= totalWeight * 0.5 && bloWeight > floWeight) {
+    return "BLO";
+  }
+  if (floWeight >= totalWeight * 0.5 && floWeight > bloWeight) {
+    return "FLO";
+  }
+  return undefined;
 }
 
 /**
  * Menguraikan isi 1 Round (termasuk blok Repeat) menjadi urutan operasi stitch individual
- * lengkap dengan jenis stitch (`SC`, `HDC`, `DC`, `SL_ST`), rasio tingginya, serta chain space (`CH`).
+ * lengkap dengan jenis stitch (`SC`, `HDC`, `DC`, `SL_ST`), rasio tingginya, loop (`FLO`/`BLO`),
+ * warna, serta chain space (`CH`).
  */
 function expandRoundStitchOperations(
   nodes: PatternNode[],
   depth = 0,
   skipLeadingChain = false,
   inheritedColor?: string,
+  inheritedLoop?: StitchLoop,
 ): ExpandedStitchOperation[] {
   if (depth > 6) {
     return [];
@@ -111,12 +165,14 @@ function expandRoundStitchOperations(
         if (node.kind !== "SL_ST") {
           const heightMultiplier = getStitchHeightMultiplier(node.kind);
           const color = node.color ?? inheritedColor;
+          const loop = node.loop ?? inheritedLoop;
           for (let c = 0; c < node.count; c += 1) {
             ops.push({
               opKind: "normal",
               stitchKind: node.kind,
               heightMultiplier,
               ...(color ? { color } : {}),
+              ...(loop ? { loop } : {}),
             });
           }
         }
@@ -124,12 +180,14 @@ function expandRoundStitchOperations(
       case "increase": {
         const heightMultiplier = getStitchHeightMultiplier(node.stitch);
         const color = node.color ?? inheritedColor;
+        const loop = node.loop ?? inheritedLoop;
         for (let c = 0; c < node.count; c += 1) {
           ops.push({
             opKind: "increase",
             stitchKind: node.stitch,
             heightMultiplier,
             ...(color ? { color } : {}),
+            ...(loop ? { loop } : {}),
           });
         }
         break;
@@ -137,12 +195,14 @@ function expandRoundStitchOperations(
       case "decrease": {
         const heightMultiplier = getStitchHeightMultiplier(node.stitch);
         const color = node.color ?? inheritedColor;
+        const loop = node.loop ?? inheritedLoop;
         for (let c = 0; c < node.count; c += 1) {
           ops.push({
             opKind: "decrease",
             stitchKind: node.stitch,
             heightMultiplier,
             ...(color ? { color } : {}),
+            ...(loop ? { loop } : {}),
           });
         }
         break;
@@ -165,7 +225,14 @@ function expandRoundStitchOperations(
       }
       case "repeat": {
         const repeatColor = node.color ?? inheritedColor;
-        const inner = expandRoundStitchOperations(node.children, depth + 1, false, repeatColor);
+        const repeatLoop = node.loop ?? inheritedLoop;
+        const inner = expandRoundStitchOperations(
+          node.children,
+          depth + 1,
+          false,
+          repeatColor,
+          repeatLoop,
+        );
         for (let t = 0; t < node.times; t += 1) {
           ops.push(...inner);
         }
@@ -523,6 +590,7 @@ function buildLatheProfile(
   foundationChain?: FoundationChainSpec,
   startAngleDeg = 0,
   spiralDriftStitches = 0,
+  stuffingMode: StuffingMode = "auto",
 ): {
   rings: CrossSectionRing[];
   lathePoints: [number, number][];
@@ -557,7 +625,16 @@ function buildLatheProfile(
     else if (diff < -0.01) hasDecrease = true;
   }
 
-  const isClosedOrClosing = hasIncrease && hasDecrease;
+  // Mode pengisian dakron:
+  // - "auto": aktif saat pola punya pelebaran & penyempitan (hasIncrease && hasDecrease).
+  // - "stuffed": selalu aktifkan kubah isi dakron saat ada pelebaran (mis. R1-R7 kepala sebelum DEC).
+  // - "open": selalu jaga alas datar terbuka seperti mangkok/keranjang.
+  const isClosedOrClosing =
+    stuffingMode === "stuffed"
+      ? hasIncrease
+      : stuffingMode === "open"
+        ? false
+        : hasIncrease && hasDecrease;
   const isUniformCylinder =
     rawRadii.length >= 2 && Math.max(...rawRadii) - Math.min(...rawRadii) <= 0.02;
 
@@ -598,12 +675,15 @@ function buildLatheProfile(
   }
   const hasElongatedHeadPlateau = isClosedOrClosing && firstPlateauRunLength >= 3;
   let lastPlateauStartIdx = -1;
-  for (let idx = uncinchedRadii.length - 2; idx >= 0; idx -= 1) {
-    if (Math.abs(uncinchedRadii[idx] - lastPlateauRadius) <= 0.015) {
-      lastPlateauStartIdx = idx;
-      break;
+  if (hasDecrease) {
+    for (let idx = uncinchedRadii.length - 2; idx >= 0; idx -= 1) {
+      if (Math.abs(uncinchedRadii[idx] - lastPlateauRadius) <= 0.015) {
+        lastPlateauStartIdx = idx;
+        break;
+      }
     }
   }
+  const hasClosingCap = hasDecrease && lastPlateauStartIdx >= 0;
 
   const roundHeightMultipliers = circularRounds.map((round) =>
     computeRoundAverageHeightMultiplier(stitchOpsByNodeId.get(round.nodeId) ?? []),
@@ -685,8 +765,8 @@ function buildLatheProfile(
         if (isClosedOrClosing && !isSuddenLargeFlare) {
           // Gunakan radius puncak bagian lokal (kubah kepala vs kubah badan) agar pola kontinu
           // multi-bagian punya kubah kepala bulat proporsional & badan gembul terpisah rapi.
-          const isInOpeningCap = firstPlateauEndIdx > 0 && i <= firstPlateauEndIdx;
-          const isInClosingCap = lastPlateauStartIdx >= 0 && i > lastPlateauStartIdx;
+          const isInOpeningCap = firstPlateauEndIdx > 0 ? i <= firstPlateauEndIdx : !hasDecrease;
+          const isInClosingCap = hasClosingCap && i > lastPlateauStartIdx;
           const localSphereR = isInOpeningCap
             ? Math.max(firstPlateauRadius, uncinchedRadius, prevUncinchedRadius)
             : isInClosingCap
@@ -809,6 +889,8 @@ function buildLatheProfile(
       cumulativeLeanZ -= dirZ * asymmetryRatio * 0.35;
     }
 
+    const dominantLoop = computeDominantLoop(roundStitchOps);
+
     rawRings.push({
       roundNumber: round.number,
       y: currentY,
@@ -822,6 +904,7 @@ function buildLatheProfile(
       centerOffset: [Number(currentCenterX.toFixed(4)), Number(currentCenterZ.toFixed(4))],
       leanSlope: [Number(cumulativeLeanX.toFixed(4)), Number(cumulativeLeanZ.toFixed(4))],
       color: colorByNodeId.get(round.nodeId),
+      ...(dominantLoop ? { dominantLoop } : {}),
       startAngleRad: Number(currentStartAngleRad.toFixed(5)),
     });
   }
@@ -1006,8 +1089,8 @@ function buildLatheProfile(
     }
 
     // Hanya bulatkan kubah pembuka terhadap `firstPlateauRadius` dan kubah penutup terhadap `lastPlateauRadius`
-    const isOpeningCapRing = firstPlateauEndIdx > 0 && idx <= firstPlateauEndIdx;
-    const isClosingCapRing = lastPlateauStartIdx >= 0 && idx >= lastPlateauStartIdx;
+    const isOpeningCapRing = firstPlateauEndIdx > 0 ? idx <= firstPlateauEndIdx : !hasDecrease;
+    const isClosingCapRing = hasClosingCap && idx >= lastPlateauStartIdx;
     if (!isOpeningCapRing && !isClosingCapRing && isClosedOrClosing) {
       return ring;
     }
@@ -1020,7 +1103,12 @@ function buildLatheProfile(
         radius: ring.radius * (hasElongatedHeadPlateau ? 0.875 : 0.935),
       };
     }
-    if (isClosedOrClosing && idx === lastPlateauStartIdx && currCount === prevCount) {
+    if (
+      isClosedOrClosing &&
+      hasClosingCap &&
+      idx === lastPlateauStartIdx &&
+      currCount === prevCount
+    ) {
       return {
         ...ring,
         radius: ring.radius * 0.96,
@@ -1063,21 +1151,39 @@ function buildLatheProfile(
   });
 
   // Relaksasi Laplacian halus (1 pass) pada radius & pergeseran pusat ring interior non-silinder:
-  // JANGAN mengempiskan puncak pelebaran INC agar definisi INC yang melebar tetap tegas & gembul!
+  // - JANGAN mengempiskan puncak pelebaran INC agar definisi INC yang melebar tetap tegas & gembul.
+  // - Pertahankan sudut tajam pada transisi `BLO` (lipatan siku ke dalam) dan flare `FLO` (mekar keluar).
   const relaxedRings: CrossSectionRing[] = convexRings.map((ring, idx) => {
+    const loopRadialOffset =
+      ring.dominantLoop === "BLO"
+        ? -stitchWidth * 0.12
+        : ring.dominantLoop === "FLO"
+          ? stitchWidth * 0.13
+          : 0;
+
     if (convexRings.length < 3 || idx === 0 || idx === convexRings.length - 1) {
+      if (loopRadialOffset !== 0) {
+        return {
+          ...ring,
+          radius: Math.max(0.02, ring.radius + loopRadialOffset),
+        };
+      }
       return ring;
     }
 
     const prevRing = convexRings[idx - 1];
     const nextRing = convexRings[idx + 1];
+    const isBloCreaseBoundary = ring.dominantLoop === "BLO" || nextRing.dominantLoop === "BLO";
+    const isFloFlare = ring.dominantLoop === "FLO";
     const isOutwardFlareShoulder = ring.radius > prevRing.radius + 0.02;
     const rawSmoothR = prevRing.radius * 0.1 + ring.radius * 0.8 + nextRing.radius * 0.1;
-    const smoothR = isUniformCylinder
-      ? ring.radius
-      : isOutwardFlareShoulder
-        ? Math.max(ring.radius, rawSmoothR)
-        : rawSmoothR;
+    const baseSmoothR =
+      isUniformCylinder || isBloCreaseBoundary
+        ? ring.radius
+        : isOutwardFlareShoulder || isFloFlare
+          ? Math.max(ring.radius, rawSmoothR)
+          : rawSmoothR;
+    const smoothR = Math.max(0.02, baseSmoothR + loopRadialOffset);
 
     const [px, pz] = prevRing.centerOffset ?? [0, 0];
     const [cx, cz] = ring.centerOffset ?? [0, 0];
@@ -1160,6 +1266,8 @@ function buildLatheProfile(
     rawPoints.push([firstRing.radius * 0.7, bottomCapY]);
   }
 
+  const sharpPointIndices = new Set<number>();
+
   // Untuk pola 1 round saja, beri ketebalan empuk minimal agar terlihat seperti cakram rajutan
   if (relaxedRings.length === 1) {
     rawPoints.push([firstRing.radius, firstRing.y]);
@@ -1171,7 +1279,13 @@ function buildLatheProfile(
   } else {
     for (let idx = 0; idx < relaxedRings.length; idx += 1) {
       const ring = relaxedRings[idx];
+      const nextRing = relaxedRings[idx + 1];
+      const ptIdx = rawPoints.length;
       rawPoints.push([ring.radius, ring.y]);
+      // Tandai sudut tajam (crease) pada ring BLO & batas ring tepat di bawahnya agar lipatan siku tetap tegas
+      if (ring.dominantLoop === "BLO" || nextRing?.dominantLoop === "BLO") {
+        sharpPointIndices.add(ptIdx);
+      }
     }
   }
 
@@ -1208,7 +1322,12 @@ function buildLatheProfile(
   }
 
   // 3 pass Chaikin subdivision agar seluruh sudut patah berubah menjadi kurva dakron super halus
-  const smoothedPoints = smoothProfileChaikin(rawPoints, 3);
+  // (sementara sudut crease BLO tetap tajam terdefinisi)
+  const smoothedPoints = smoothProfileChaikin(
+    rawPoints,
+    3,
+    sharpPointIndices.size > 0 ? sharpPointIndices : undefined,
+  );
 
   // Pusatkan koordinat Y di sekitar 0 agar transform posisi part intuitif
   const minY = Math.min(...smoothedPoints.map((pt) => pt[1]));
@@ -1319,6 +1438,8 @@ function buildFlatSheetProfile(
     const totalColumns = Math.max(1, row.calculatedCount + chainSpaceCount);
     const halfWidth = (totalColumns * stitchWidth) / 2;
 
+    const dominantLoop = computeDominantLoop(rowStitchOps);
+
     rawRows.push({
       roundNumber: row.number,
       y: currentY,
@@ -1330,6 +1451,7 @@ function buildFlatSheetProfile(
       averageHeightMultiplier: Number(heightMult.toFixed(4)),
       effectiveStitchHeight: Number(rowStitchHeight.toFixed(4)),
       color: colorByNodeId.get(row.nodeId),
+      ...(dominantLoop ? { dominantLoop } : {}),
     });
   }
 
@@ -1408,6 +1530,7 @@ export function generateGeometryFromPattern(
   const radialSegments = options.radialSegments ?? DEFAULT_RADIAL_SEGMENTS;
   const startAngleDeg = options.startAngleDeg ?? 0;
   const spiralDriftStitches = options.spiralDriftStitches ?? 0;
+  const stuffingMode: StuffingMode = options.stuffingMode ?? "auto";
 
   if (document.instructions.length === 0) {
     return {
@@ -1439,10 +1562,14 @@ export function generateGeometryFromPattern(
   );
   const chainCountByNodeId = new Map<string, number>();
   const colorByNodeId = new Map<string, string>();
+  const loopByNodeId = new Map<string, StitchLoop>();
   for (const node of [...roundNodes, ...rowNodes]) {
     chainCountByNodeId.set(node.id, countRoundChains(node.children));
     if (node.color) {
       colorByNodeId.set(node.id, node.color);
+    }
+    if (node.loop) {
+      loopByNodeId.set(node.id, node.loop);
     }
   }
 
@@ -1495,6 +1622,7 @@ export function generateGeometryFromPattern(
             0,
             node.id === skipLeadingChainRowId,
             colorByNodeId.get(node.id),
+            loopByNodeId.get(node.id),
           ),
         );
       }
@@ -1654,6 +1782,7 @@ export function generateGeometryFromPattern(
         0,
         node.id === skipLeadingChainNodeId,
         colorByNodeId.get(node.id),
+        loopByNodeId.get(node.id),
       ),
     );
   }
@@ -1667,6 +1796,7 @@ export function generateGeometryFromPattern(
     foundationChain,
     startAngleDeg,
     spiralDriftStitches,
+    stuffingMode,
   );
   const shellRings = profile.rings.filter((r) => !r.isChainOnly);
   const rawClassification = classifyRingProfile(shellRings, profile.height, profile.maxRadius);

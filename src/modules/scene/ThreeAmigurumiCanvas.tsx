@@ -16,6 +16,7 @@ import * as THREE from "three";
 import {
   computeSafetyEyePlacements,
   computeStitchMarkerPlacements,
+  generateExposedLoopInstances,
   generateStitchInstances,
   interpolateRingCenterOffset,
   interpolateRingOvalScale,
@@ -102,6 +103,16 @@ function createCrochetVStitchGeometry(): THREE.BufferGeometry {
   rightLeg.dispose();
   topLoop.dispose();
   return merged;
+}
+
+/**
+ * Membuat geometri 1 garis loop tersisa (horizontal yarn ridge) untuk efek visual `BLO`
+ * (front loop menonjol di luar) dan `FLO` (back loop tersisa di dalam).
+ */
+function createExposedLoopRidgeGeometry(): THREE.BufferGeometry {
+  const ridge = new THREE.CapsuleGeometry(0.032, 0.115, 6, 12);
+  ridge.rotateZ(Math.PI / 2);
+  return ridge;
 }
 
 /**
@@ -287,6 +298,7 @@ interface AmigurumiPartMeshProps {
   renderMode: RenderStyleMode;
   maxVisibleRounds?: number;
   sharedStitchGeometry: THREE.BufferGeometry;
+  sharedExposedLoopGeometry: THREE.BufferGeometry;
   yarnBumpTexture: THREE.CanvasTexture | null;
   onSelect?: (partId: string) => void;
 }
@@ -426,10 +438,12 @@ function AmigurumiPartMesh({
   renderMode,
   maxVisibleRounds,
   sharedStitchGeometry,
+  sharedExposedLoopGeometry,
   yarnBumpTexture,
   onSelect,
 }: AmigurumiPartMeshProps) {
   const instancedRef = useRef<THREE.InstancedMesh>(null);
+  const exposedLoopRef = useRef<THREE.InstancedMesh>(null);
 
   const slicedPoints = useMemo(
     () => sliceLathePointsByRounds(part.geometry, maxVisibleRounds),
@@ -604,6 +618,13 @@ function AmigurumiPartMesh({
     return generateStitchInstances(part.geometry, maxVisibleRounds);
   }, [part.geometry, maxVisibleRounds, renderMode]);
 
+  const exposedLoopInstances = useMemo(() => {
+    if (renderMode !== "stitches" || stitchInstances.length === 0) {
+      return [];
+    }
+    return generateExposedLoopInstances(part.geometry, maxVisibleRounds, stitchInstances);
+  }, [part.geometry, maxVisibleRounds, renderMode, stitchInstances]);
+
   const safetyEyePlacements = useMemo(
     () => computeSafetyEyePlacements(part.geometry, part.safetyEyes, maxVisibleRounds),
     [part.geometry, part.safetyEyes, maxVisibleRounds],
@@ -650,6 +671,40 @@ function AmigurumiPartMesh({
       mesh.instanceColor.needsUpdate = true;
     }
   }, [stitchInstances, part.color]);
+
+  // Isi matriks posisi & warna garis loop tersisa (exposed ridge) untuk stitch BLO / FLO
+  useLayoutEffect(() => {
+    const mesh = exposedLoopRef.current;
+    if (!mesh || exposedLoopInstances.length === 0) {
+      return;
+    }
+
+    const dummy = new THREE.Object3D();
+    const ridgeColor = new THREE.Color();
+
+    for (let i = 0; i < exposedLoopInstances.length; i += 1) {
+      const ridge = exposedLoopInstances[i];
+      dummy.position.set(ridge.position[0], ridge.position[1], ridge.position[2]);
+      dummy.rotation.set(0, 0, 0);
+      dummy.rotateY(ridge.rotationY);
+      if (ridge.tiltX !== 0) {
+        dummy.rotateX(ridge.tiltX);
+      }
+      dummy.scale.set(ridge.scale[0], ridge.scale[1], ridge.scale[2]);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+
+      ridgeColor.set(ridge.color ?? part.color);
+      // Sedikit lebih terang pada front-loop ridge BLO agar garis lipatan tampak jelas
+      ridgeColor.offsetHSL(0, 0.01, ridge.exposedSide === "front" ? 0.04 : -0.04);
+      mesh.setColorAt(i, ridgeColor);
+    }
+
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) {
+      mesh.instanceColor.needsUpdate = true;
+    }
+  }, [exposedLoopInstances, part.color]);
 
   const handleClick = (event: { stopPropagation: () => void }) => {
     event.stopPropagation();
@@ -703,6 +758,27 @@ function AmigurumiPartMesh({
         </instancedMesh>
       )}
 
+      {/* Lapisan garis loop tersisa (exposed ridge) untuk stitch BLO (front loop) & FLO (back loop) */}
+      {renderMode === "stitches" && exposedLoopInstances.length > 0 && (
+        <instancedMesh
+          key={`${part.id}-loops-${exposedLoopInstances.length}`}
+          ref={exposedLoopRef}
+          args={[sharedExposedLoopGeometry, undefined, exposedLoopInstances.length]}
+          castShadow
+          receiveShadow
+        >
+          <meshStandardMaterial
+            color="#ffffff"
+            bumpMap={yarnBumpTexture ?? undefined}
+            bumpScale={0.028}
+            roughness={0.88}
+            metalness={0.02}
+            emissive={isSelected ? "#92400e" : "#000000"}
+            emissiveIntensity={isSelected ? 0.1 : 0}
+          />
+        </instancedMesh>
+      )}
+
       {/* Sepasang Mata Amigurumi (Safety Eyes) yang menempel otomatis mengikuti permukaan part */}
       {safetyEyePlacements.map((eye) => (
         <SafetyEyeMesh key={`${part.id}-eye-${eye.side}`} eye={eye} />
@@ -745,13 +821,15 @@ export function ThreeAmigurumiCanvas({
   onSelectPart,
 }: ThreeAmigurumiCanvasProps) {
   const sharedStitchGeometry = useMemo(() => createCrochetVStitchGeometry(), []);
+  const sharedExposedLoopGeometry = useMemo(() => createExposedLoopRidgeGeometry(), []);
   const yarnBumpTexture = useMemo(() => getProceduralYarnBumpTexture(), []);
 
   useEffect(() => {
     return () => {
       sharedStitchGeometry.dispose();
+      sharedExposedLoopGeometry.dispose();
     };
-  }, [sharedStitchGeometry]);
+  }, [sharedStitchGeometry, sharedExposedLoopGeometry]);
 
   const renderableParts = parts.filter(
     (part) =>
@@ -786,6 +864,7 @@ export function ThreeAmigurumiCanvas({
             renderMode={renderMode}
             maxVisibleRounds={maxVisibleRounds}
             sharedStitchGeometry={sharedStitchGeometry}
+            sharedExposedLoopGeometry={sharedExposedLoopGeometry}
             yarnBumpTexture={yarnBumpTexture}
             onSelect={onSelectPart}
           />

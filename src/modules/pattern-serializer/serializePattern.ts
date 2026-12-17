@@ -3,10 +3,15 @@
  * Output bersifat deterministik sesuai aturan di docs/05-DATA-MODEL.md:
  * - "Round 1:", "Row 1:", "MR 6 SC", "INC x6", "(SC, INC) x6", "(12)".
  */
-import type { PatternDocument, PatternNode, StitchKind } from "../pattern-domain";
+import type { PatternDocument, PatternNode, StitchKind, StitchLoop } from "../pattern-domain";
 
 function formatStitchKind(kind: StitchKind): string {
   return kind === "SL_ST" ? "SL ST" : kind;
+}
+
+/** Membentuk awalan modifier loop kanonis ("BLO " / "FLO ") untuk blok tusukan/INC/DEC. */
+function formatLoopPrefix(loop?: StitchLoop): string {
+  return loop ? `${loop} ` : "";
 }
 
 /** Membentuk akhiran tag warna kanonis " [#rrggbb]" untuk blok yang punya warna khusus. */
@@ -40,23 +45,32 @@ function serializeInlineNode(node: PatternNode): string {
       return "MR";
     case "stitch": {
       const label = formatStitchKind(node.kind);
-      const base = node.count === 1 ? label : `${node.count} ${label}`;
+      const loopPrefix = formatLoopPrefix(node.loop);
+      const base =
+        node.count === 1 ? `${loopPrefix}${label}` : `${node.count} ${loopPrefix}${label}`;
       return `${base}${formatColorSuffix(node.color)}`;
     }
     case "increase": {
       const suffix = node.stitch === "SC" ? "INC" : `${formatStitchKind(node.stitch)} INC`;
-      const base = node.count === 1 ? suffix : `${node.count} ${suffix}`;
+      const loopPrefix = formatLoopPrefix(node.loop);
+      const base =
+        node.count === 1 ? `${loopPrefix}${suffix}` : `${node.count} ${loopPrefix}${suffix}`;
       return `${base}${formatColorSuffix(node.color)}`;
     }
     case "decrease": {
       const suffix = node.stitch === "SC" ? "DEC" : `${formatStitchKind(node.stitch)} DEC`;
-      const base = node.count === 1 ? suffix : `${node.count} ${suffix}`;
+      const loopPrefix = formatLoopPrefix(node.loop);
+      const base =
+        node.count === 1 ? `${loopPrefix}${suffix}` : `${node.count} ${loopPrefix}${suffix}`;
       return `${base}${formatColorSuffix(node.color)}`;
     }
     case "chain":
       return node.count === 1 ? "CH" : `${node.count} CH`;
     case "repeat": {
       const repeatColor = formatColorSuffix(node.color);
+      if (node.loop) {
+        return `${node.loop} (${serializeSequence(node.children)}) x${node.times}${repeatColor}`;
+      }
       if (node.children.length === 1 && isSimpleSingleRepeatTarget(node.children[0])) {
         return `${serializeInlineNode(node.children[0])} x${node.times}${repeatColor}`;
       }
@@ -100,9 +114,12 @@ function serializeSequence(nodes: PatternNode[]): string {
 
 function serializeTopLevelNode(node: PatternNode): string {
   if (node.type === "round" || node.type === "row") {
+    const loopTag = node.loop ? ` [${node.loop}]` : "";
     const colorTag = node.color ? ` [${node.color.toLowerCase()}]` : "";
     const prefix =
-      node.type === "round" ? `Round ${node.number}${colorTag}:` : `Row ${node.number}${colorTag}:`;
+      node.type === "round"
+        ? `Round ${node.number}${loopTag}${colorTag}:`
+        : `Row ${node.number}${loopTag}${colorTag}:`;
     const body = serializeSequence(node.children);
     const countSuffix = node.declaredCount !== undefined ? ` (${node.declaredCount})` : "";
 

@@ -19,9 +19,11 @@ export {
   type StitchMarkerPin,
 } from "./stitchMarker";
 export {
+  generateExposedLoopInstances,
   generateStitchInstances,
   MAX_STITCH_INSTANCES_PER_PART,
   sliceLathePointsByRounds,
+  type ExposedLoopInstanceData,
   type StitchInstanceData,
 } from "./stitchInstances";
 export type {

@@ -9,6 +9,7 @@ import type {
   PatternDocument,
   PatternNode,
   StitchKind,
+  StitchLoop,
 } from "../pattern-domain";
 
 /** Batas keamanan agar pola dengan repeat terlalu besar/bersarang dalam tidak membuat browser hang. */
@@ -28,7 +29,16 @@ export type ParseResult =
       diagnostics: PatternDiagnostic[];
     };
 
-type TokenKind = "LPAREN" | "RPAREN" | "COMMA" | "NUMBER" | "REPEAT" | "COLOR" | "WORD" | "UNKNOWN";
+type TokenKind =
+  "LPAREN" | "RPAREN" | "COMMA" | "NUMBER" | "REPEAT" | "COLOR" | "LOOP_TAG" | "WORD" | "UNKNOWN";
+
+function parseLoopWord(value: string): StitchLoop | undefined {
+  const upper = value.toUpperCase();
+  if (upper === "FLO" || upper === "BLO") {
+    return upper;
+  }
+  return undefined;
+}
 
 interface Token {
   kind: TokenKind;
@@ -128,6 +138,20 @@ function tokenizeBody(body: string, baseColumn: number): Token[] {
       continue;
     }
 
+    // Tag modifier loop dalam kurung siku: "[FLO]", "[BLO]", "[loop: FLO]", "[loop: BLO]"
+    const loopTagMatch = /^\[\s*(?:loop\s*:\s*)?(flo|blo)\s*\]/i.exec(body.slice(i));
+    if (loopTagMatch) {
+      const raw = loopTagMatch[0];
+      tokens.push({
+        kind: "LOOP_TAG",
+        value: loopTagMatch[1].toUpperCase(),
+        column: col,
+        endColumn: col + raw.length,
+      });
+      i += raw.length;
+      continue;
+    }
+
     // Alphabetic words (including underscore for SL_ST if typed)
     const wordMatch = /^[A-Za-z_]+/.exec(body.slice(i));
     if (wordMatch) {
@@ -190,6 +214,58 @@ class LineExpressionParser {
       return next.value;
     }
     return undefined;
+  }
+
+  private peekLoopToken(offset = 0): { loop: StitchLoop; token: Token } | undefined {
+    const tok = this.peek(offset);
+    if (!tok) {
+      return undefined;
+    }
+    if (tok.kind === "LOOP_TAG") {
+      const loop = parseLoopWord(tok.value);
+      return loop ? { loop, token: tok } : undefined;
+    }
+    if (tok.kind === "WORD") {
+      const loop = parseLoopWord(tok.value);
+      return loop ? { loop, token: tok } : undefined;
+    }
+    return undefined;
+  }
+
+  private consumeOptionalTrailingModifiers(existingLoop?: StitchLoop): {
+    color?: string;
+    loop?: StitchLoop;
+  } {
+    let color: string | undefined;
+    let loop: StitchLoop | undefined = existingLoop;
+
+    while (this.cursor < this.tokens.length) {
+      const next = this.peek()!;
+      if (next.kind === "COLOR" && !color) {
+        this.consume();
+        color = next.value;
+        continue;
+      }
+
+      const loopMatch = this.peekLoopToken(0);
+      if (loopMatch) {
+        this.consume();
+        if (loop) {
+          this.pushError(
+            "DUPLICATE_LOOP_MODIFIER",
+            `Duplicate loop modifier '${loopMatch.loop}'; instruction already specifies '${loop}'.`,
+            loopMatch.token,
+          );
+        } else {
+          loop = loopMatch.loop;
+        }
+        continue;
+      }
+
+      break;
+    }
+
+    return { color, loop };
   }
 
   private pushError(code: string, message: string, token?: Token) {
@@ -273,6 +349,12 @@ class LineExpressionParser {
       return this.parseRepeatGroup(nestingDepth);
     }
 
+    const leadingGroupLoop = this.peekLoopToken(0);
+    if (leadingGroupLoop && this.peek(1)?.kind === "LPAREN") {
+      this.consume();
+      return this.parseRepeatGroup(nestingDepth, leadingGroupLoop.loop);
+    }
+
     const atom = this.parseAtomicInstruction();
     if (!atom) {
       return null;
@@ -310,20 +392,21 @@ class LineExpressionParser {
         return null;
       }
 
-      const repeatColor = this.consumeOptionalColor();
+      const repeatMods = this.consumeOptionalTrailingModifiers();
       return {
         id: createId("node"),
         type: "repeat",
         times,
         children: [atom],
-        ...(repeatColor ? { color: repeatColor } : {}),
+        ...(repeatMods.color ? { color: repeatMods.color } : {}),
+        ...(repeatMods.loop ? { loop: repeatMods.loop } : {}),
       };
     }
 
     return atom;
   }
 
-  private parseRepeatGroup(nestingDepth: number): PatternNode | null {
+  private parseRepeatGroup(nestingDepth: number, leadingLoop?: StitchLoop): PatternNode | null {
     const openTok = this.consume(); // '('
     if (nestingDepth + 1 > MAX_REPEAT_NESTING) {
       this.pushError(
@@ -368,13 +451,14 @@ class LineExpressionParser {
       return null;
     }
 
-    const repeatColor = this.consumeOptionalColor();
+    const repeatMods = this.consumeOptionalTrailingModifiers(leadingLoop);
     return {
       id: createId("node"),
       type: "repeat",
       times,
       children,
-      ...(repeatColor ? { color: repeatColor } : {}),
+      ...(repeatMods.color ? { color: repeatMods.color } : {}),
+      ...(repeatMods.loop ? { loop: repeatMods.loop } : {}),
     };
   }
 
@@ -382,6 +466,15 @@ class LineExpressionParser {
     let count = 1;
     let hasExplicitCount = false;
     let countToken: Token | undefined;
+    let leadingLoop: StitchLoop | undefined;
+    let leadingLoopToken: Token | undefined;
+
+    const loopBeforeCount = this.peekLoopToken(0);
+    if (loopBeforeCount) {
+      this.consume();
+      leadingLoop = loopBeforeCount.loop;
+      leadingLoopToken = loopBeforeCount.token;
+    }
 
     if (this.peek()?.kind === "NUMBER") {
       countToken = this.consume();
@@ -397,7 +490,43 @@ class LineExpressionParser {
       }
     }
 
+    const loopAfterCount = this.peekLoopToken(0);
+    if (loopAfterCount) {
+      this.consume();
+      if (leadingLoop) {
+        this.pushError(
+          "DUPLICATE_LOOP_MODIFIER",
+          `Duplicate loop modifier '${loopAfterCount.loop}'; instruction already specifies '${leadingLoop}'.`,
+          loopAfterCount.token,
+        );
+      } else {
+        leadingLoop = loopAfterCount.loop;
+        leadingLoopToken = loopAfterCount.token;
+      }
+    }
+
     const wordTok = this.peek();
+
+    // Shorthand: "6 BLO", "BLO 6", "BLO", "6 FLO", "FLO" -> otomatis dianggap SC dengan loop tersebut
+    if (
+      leadingLoop &&
+      (!wordTok ||
+        wordTok.kind === "COMMA" ||
+        wordTok.kind === "RPAREN" ||
+        wordTok.kind === "REPEAT" ||
+        wordTok.kind === "COLOR")
+    ) {
+      const color = this.consumeOptionalColor();
+      return {
+        id: createId("node"),
+        type: "stitch",
+        kind: "SC",
+        count,
+        loop: leadingLoop,
+        ...(color ? { color } : {}),
+      };
+    }
+
     if (!wordTok) {
       this.pushError(
         "MISSING_STITCH_AFTER_COUNT",
@@ -417,6 +546,23 @@ class LineExpressionParser {
 
     if (upper === "MR") {
       this.consume();
+      if (leadingLoop) {
+        this.pushError(
+          "INVALID_LOOP_TARGET",
+          `Loop modifier '${leadingLoop}' cannot be applied to Magic Ring (MR).`,
+          leadingLoopToken ?? wordTok,
+        );
+        return null;
+      }
+      if (this.peek()?.kind === "LOOP_TAG") {
+        const tagTok = this.consume();
+        this.pushError(
+          "INVALID_LOOP_TARGET",
+          `Loop modifier '${tagTok.value}' cannot be applied to Magic Ring (MR).`,
+          tagTok,
+        );
+        return null;
+      }
       if (hasExplicitCount) {
         this.pushError(
           "INVALID_MR_COUNT",
@@ -430,30 +576,46 @@ class LineExpressionParser {
 
     if (upper === "CH") {
       this.consume();
+      const trailingLoop = this.peekLoopToken(0);
+      if (trailingLoop) {
+        this.consume();
+      }
+      if (leadingLoop || trailingLoop) {
+        const errTok = leadingLoopToken ?? trailingLoop?.token ?? wordTok;
+        const errLoop = leadingLoop ?? trailingLoop?.loop ?? "FLO/BLO";
+        this.pushError(
+          "INVALID_LOOP_TARGET",
+          `Loop modifier '${errLoop}' cannot be applied to Chain (CH).`,
+          errTok,
+        );
+        return null;
+      }
       return { id: createId("node"), type: "chain", count };
     }
 
     if (upper === "INC") {
       this.consume();
-      const color = this.consumeOptionalColor();
+      const mods = this.consumeOptionalTrailingModifiers(leadingLoop);
       return {
         id: createId("node"),
         type: "increase",
         stitch: "SC",
         count,
-        ...(color ? { color } : {}),
+        ...(mods.color ? { color: mods.color } : {}),
+        ...(mods.loop ? { loop: mods.loop } : {}),
       };
     }
 
     if (upper === "DEC") {
       this.consume();
-      const color = this.consumeOptionalColor();
+      const mods = this.consumeOptionalTrailingModifiers(leadingLoop);
       return {
         id: createId("node"),
         type: "decrease",
         stitch: "SC",
         count,
-        ...(color ? { color } : {}),
+        ...(mods.color ? { color: mods.color } : {}),
+        ...(mods.loop ? { loop: mods.loop } : {}),
       };
     }
 
@@ -464,25 +626,27 @@ class LineExpressionParser {
     ) {
       this.consume();
       this.consume();
-      const color = this.consumeOptionalColor();
+      const mods = this.consumeOptionalTrailingModifiers(leadingLoop);
       return {
         id: createId("node"),
         type: "stitch",
         kind: "SL_ST",
         count,
-        ...(color ? { color } : {}),
+        ...(mods.color ? { color: mods.color } : {}),
+        ...(mods.loop ? { loop: mods.loop } : {}),
       };
     }
 
     if (upper === "SLST" || upper === "SL_ST") {
       this.consume();
-      const color = this.consumeOptionalColor();
+      const mods = this.consumeOptionalTrailingModifiers(leadingLoop);
       return {
         id: createId("node"),
         type: "stitch",
         kind: "SL_ST",
         count,
-        ...(color ? { color } : {}),
+        ...(mods.color ? { color: mods.color } : {}),
+        ...(mods.loop ? { loop: mods.loop } : {}),
       };
     }
 
@@ -495,40 +659,51 @@ class LineExpressionParser {
         const nextUpper = nextWord.value.toUpperCase();
         if (nextUpper === "INC") {
           this.consume();
-          const color = this.consumeOptionalColor();
+          const mods = this.consumeOptionalTrailingModifiers(leadingLoop);
           return {
             id: createId("node"),
             type: "increase",
             stitch: stitchKind,
             count,
-            ...(color ? { color } : {}),
+            ...(mods.color ? { color: mods.color } : {}),
+            ...(mods.loop ? { loop: mods.loop } : {}),
           };
         }
         if (nextUpper === "DEC") {
           this.consume();
-          const color = this.consumeOptionalColor();
+          const mods = this.consumeOptionalTrailingModifiers(leadingLoop);
           return {
             id: createId("node"),
             type: "decrease",
             stitch: stitchKind,
             count,
-            ...(color ? { color } : {}),
+            ...(mods.color ? { color: mods.color } : {}),
+            ...(mods.loop ? { loop: mods.loop } : {}),
           };
         }
       }
 
-      const color = this.consumeOptionalColor();
+      const mods = this.consumeOptionalTrailingModifiers(leadingLoop);
       return {
         id: createId("node"),
         type: "stitch",
         kind: stitchKind,
         count,
-        ...(color ? { color } : {}),
+        ...(mods.color ? { color: mods.color } : {}),
+        ...(mods.loop ? { loop: mods.loop } : {}),
       };
     }
 
     if (upper === "JOIN") {
       this.consume();
+      if (leadingLoop) {
+        this.pushError(
+          "INVALID_LOOP_TARGET",
+          `Loop modifier '${leadingLoop}' cannot be applied to JOIN.`,
+          leadingLoopToken ?? wordTok,
+        );
+        return null;
+      }
       if (hasExplicitCount) {
         this.pushError(
           "INVALID_JOIN_COUNT",
@@ -592,17 +767,66 @@ export function parsePatternText(text: string, existingDocId?: string): ParseRes
       continue;
     }
 
-    // Match Round / Rnd / R / Row header, opsional diikuti tag warna "[#rrggbb]" atau "[color: #rrggbb]"
+    // Match Round / Rnd / Row / R header, opsional diikuti tag loop ("[FLO]" / "[BLO]" / "FLO" / "BLO")
+    // dan/atau tag warna ("[#rrggbb]" / "[color: #rrggbb]") dalam urutan apa pun sebelum ":"
     const headerMatch =
-      /^(round|rnd|r|row)\s*(\d*)(?:\s*\[\s*(?:color\s*:\s*)?(#[0-9a-f]{6})\s*\])?\s*:(.*)$/i.exec(
+      /^(round|rnd|row|r(?![a-z]))\s*(\d*)((?:\s*(?:\[[^\]]*\]|(?:flo|blo)(?=\s|:|$)))*)\s*:(.*)$/i.exec(
         trimmed,
       );
-    if (!headerMatch) {
+    let roundColor: string | undefined;
+    let roundLoop: StitchLoop | undefined;
+    let headerModifiersValid = false;
+    let headerDuplicateLoop = false;
+
+    if (headerMatch) {
+      const modStr = headerMatch[3];
+      let remaining = modStr;
+      headerModifiersValid = true;
+
+      while (remaining.trim().length > 0) {
+        const leadingTrim = remaining.trimStart();
+        const colorTagMatch = /^\[\s*(?:color\s*:\s*)?(#[0-9a-f]{6})\s*\]/i.exec(leadingTrim);
+        if (colorTagMatch) {
+          roundColor = colorTagMatch[1].toLowerCase();
+          remaining = leadingTrim.slice(colorTagMatch[0].length);
+          continue;
+        }
+
+        const loopTagMatch = /^\[\s*(?:loop\s*:\s*)?(flo|blo)\s*\]/i.exec(leadingTrim);
+        if (loopTagMatch) {
+          const parsedLoop = loopTagMatch[1].toUpperCase() as StitchLoop;
+          if (roundLoop) {
+            headerDuplicateLoop = true;
+          } else {
+            roundLoop = parsedLoop;
+          }
+          remaining = leadingTrim.slice(loopTagMatch[0].length);
+          continue;
+        }
+
+        const bareLoopMatch = /^(flo|blo)(?=\s|$)/i.exec(leadingTrim);
+        if (bareLoopMatch) {
+          const parsedLoop = bareLoopMatch[1].toUpperCase() as StitchLoop;
+          if (roundLoop) {
+            headerDuplicateLoop = true;
+          } else {
+            roundLoop = parsedLoop;
+          }
+          remaining = leadingTrim.slice(bareLoopMatch[0].length);
+          continue;
+        }
+
+        headerModifiersValid = false;
+        break;
+      }
+    }
+
+    if (!headerMatch || !headerModifiersValid) {
       diagnostics.push({
         code: "INVALID_LINE_HEADER",
         severity: "error",
         message:
-          "Each pattern line must start with 'Round N:', 'Row N:', or 'R1:' (optional '[#rrggbb]' color tag, or '#' for notes).",
+          "Each pattern line must start with 'Round N:', 'Row N:', or 'R1:' (optional '[FLO]'/'[BLO]' loop tag, '[#rrggbb]' color tag, or '#' for notes).",
         line: lineNumber,
         column: leadingSpaces + 1,
         endColumn: leadingSpaces + Math.max(trimmed.length, 1) + 1,
@@ -612,9 +836,20 @@ export function parsePatternText(text: string, existingDocId?: string): ParseRes
 
     const keyword = headerMatch[1].toLowerCase();
     const numberStr = headerMatch[2];
-    const roundColor = headerMatch[3]?.toLowerCase();
     const rawBody = headerMatch[4];
-    const bodyStartColumn = leadingSpaces + headerMatch[0].indexOf(":") + 2;
+    const bodyStartColumn = leadingSpaces + (headerMatch[0].length - rawBody.length) + 1;
+
+    if (headerDuplicateLoop) {
+      diagnostics.push({
+        code: "DUPLICATE_LOOP_MODIFIER",
+        severity: "error",
+        message: `${keyword === "row" ? "Row" : "Round"} header cannot specify more than one FLO/BLO loop modifier.`,
+        line: lineNumber,
+        column: leadingSpaces + 1,
+        endColumn: bodyStartColumn,
+      });
+      continue;
+    }
 
     if (!numberStr) {
       diagnostics.push({
@@ -679,6 +914,7 @@ export function parsePatternText(text: string, existingDocId?: string): ParseRes
       children,
       ...(declaredCount !== undefined ? { declaredCount } : {}),
       ...(roundColor ? { color: roundColor } : {}),
+      ...(roundLoop ? { loop: roundLoop } : {}),
     });
   }
 

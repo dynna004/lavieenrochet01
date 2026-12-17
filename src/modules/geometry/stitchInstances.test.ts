@@ -1,6 +1,10 @@
 import { parsePatternText } from "../pattern-parser";
 import { generateGeometryFromPattern } from "./patternToGeometry";
-import { generateStitchInstances, sliceLathePointsByRounds } from "./stitchInstances";
+import {
+  generateExposedLoopInstances,
+  generateStitchInstances,
+  sliceLathePointsByRounds,
+} from "./stitchInstances";
 
 describe("stitchInstances (3D Yarn Stitch Topology & Open-Bowl Curvature)", () => {
   it("generates one 3D stitch instance per stitch across all rounds and respects maxVisibleRounds", () => {
@@ -317,5 +321,45 @@ describe("stitchInstances (3D Yarn Stitch Topology & Open-Bowl Curvature)", () =
     expect(r2[4].color).toBe("#7b9e89");
     expect(r2[5].color).toBe("#7b9e89");
     expect(r2.slice(6).every((s) => s.color === "#d97757")).toBe(true);
+  });
+
+  it("propagates FLO/BLO modifiers into 3D ring crease/flare, stitch loop offsets, and exposed loop ridges", () => {
+    const parsed = parsePatternText(
+      [
+        "Round 1 [#d97757]: MR 6 SC (6)",
+        "Round 2 [#d97757]: INC x6 (12)",
+        "Round 3 [BLO] [#7b9e89]: 12 SC (12)",
+        "Round 4 [#7b9e89]: 12 FLO (12)",
+      ].join("\n"),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const geom = generateGeometryFromPattern(parsed.document);
+    expect(geom.rings[2].dominantLoop).toBe("BLO");
+    expect(geom.rings[3].dominantLoop).toBe("FLO");
+    // BLO steps slightly inward while FLO flares outward relative to the BLO wall
+    expect(geom.rings[3].radius).toBeGreaterThan(geom.rings[2].radius);
+
+    const stitches = generateStitchInstances(geom);
+    const r3Stitches = stitches.filter((s) => s.roundIndex === 2);
+    const r4Stitches = stitches.filter((s) => s.roundIndex === 3);
+    expect(r3Stitches).toHaveLength(12);
+    expect(r3Stitches.every((s) => s.loop === "BLO")).toBe(true);
+    expect(r4Stitches).toHaveLength(12);
+    expect(r4Stitches.every((s) => s.loop === "FLO")).toBe(true);
+
+    const exposedLoops = generateExposedLoopInstances(geom, undefined, stitches);
+    expect(exposedLoops).toHaveLength(24);
+    const bloFrontRidges = exposedLoops.filter((e) => e.roundIndex === 2);
+    const floBackRidges = exposedLoops.filter((e) => e.roundIndex === 3);
+    expect(bloFrontRidges).toHaveLength(12);
+    expect(bloFrontRidges.every((e) => e.exposedSide === "front")).toBe(true);
+    // Exposed front-loop ridge on Round 3 BLO inherits Round 2 color (#d97757)
+    expect(bloFrontRidges.every((e) => e.color === "#d97757")).toBe(true);
+
+    expect(floBackRidges).toHaveLength(12);
+    expect(floBackRidges.every((e) => e.exposedSide === "back")).toBe(true);
+    expect(floBackRidges.every((e) => e.color === "#7b9e89")).toBe(true);
   });
 });

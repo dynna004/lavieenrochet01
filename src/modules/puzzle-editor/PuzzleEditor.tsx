@@ -35,6 +35,7 @@ import {
   type PatternDocument,
   type PatternNode,
   type StitchKind,
+  type StitchLoop,
 } from "../pattern-domain";
 import { MAX_REPEAT_TIMES, MAX_STITCH_COUNT } from "../pattern-parser";
 import type { RoundValidationMetrics } from "../pattern-validator";
@@ -70,6 +71,22 @@ const STITCH_OPTIONS: { value: StitchKind; label: string }[] = [
   { value: "DC", label: "DC" },
   { value: "SL_ST", label: "SL ST" },
 ];
+
+const LOOP_OPTIONS: { value: "" | StitchLoop; label: string }[] = [
+  { value: "", label: "Both" },
+  { value: "BLO", label: "BLO" },
+  { value: "FLO", label: "FLO" },
+];
+
+function getLoopSelectClass(loop?: StitchLoop): string {
+  if (loop === "BLO") {
+    return "border-violet-400 bg-violet-50 font-semibold text-violet-900";
+  }
+  if (loop === "FLO") {
+    return "border-teal-400 bg-teal-50 font-semibold text-teal-900";
+  }
+  return "border-stone-300 bg-white text-stone-600";
+}
 
 function getBlockTheme(node: PatternNode): string {
   switch (node.type) {
@@ -135,6 +152,7 @@ function SortableBlockItem({
     node.type === "decrease" ||
     node.type === "repeat";
   const blockColor = isColorableBlock ? node.color : undefined;
+  const blockLoop = isColorableBlock ? node.loop : undefined;
   const blockColorLabel =
     node.type === "stitch"
       ? `${node.count} ${node.kind}`
@@ -272,6 +290,41 @@ function SortableBlockItem({
 
           {node.type === "note" && (
             <span className="text-xs italic text-stone-700"># {node.text}</span>
+          )}
+
+          {/* Pemilih modifier loop (Both / BLO / FLO) per blok puzzle */}
+          {isColorableBlock && (
+            <select
+              aria-label={`Loop for ${blockColorLabel} block`}
+              title="Loop mode: Both loops (normal), BLO (Back Loop Only), or FLO (Front Loop Only)"
+              value={blockLoop ?? ""}
+              onChange={(event) => {
+                const nextLoop = (event.target.value || undefined) as StitchLoop | undefined;
+                onUpdateNode(node.id, (current) => {
+                  if (
+                    current.type === "stitch" ||
+                    current.type === "increase" ||
+                    current.type === "decrease" ||
+                    current.type === "repeat"
+                  ) {
+                    if (nextLoop) {
+                      return { ...current, loop: nextLoop };
+                    }
+                    const rest = { ...current };
+                    delete rest.loop;
+                    return rest;
+                  }
+                  return current;
+                });
+              }}
+              className={`rounded border px-1.5 py-0.5 text-[11px] ${getLoopSelectClass(blockLoop)}`}
+            >
+              {LOOP_OPTIONS.map((option) => (
+                <option key={option.label} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           )}
 
           {/* Pemilih warna benang per blok puzzle (ganti warna di tengah 1 round/row) */}
@@ -580,6 +633,34 @@ function SortableRoundCard({
               {metrics.calculatedCount} st
             </span>
           )}
+          {/* Pemilih modifier loop (Both / BLO / FLO) untuk seluruh Round/Row */}
+          <select
+            aria-label={`Loop for ${label} ${node.number}`}
+            title={`Set default loop mode (Both / BLO / FLO) for ${label} ${node.number}`}
+            value={node.loop ?? ""}
+            onChange={(event) => {
+              const nextLoop = (event.target.value || undefined) as StitchLoop | undefined;
+              onUpdateNode(node.id, (current) => {
+                if (current.type === "round" || current.type === "row") {
+                  if (nextLoop) {
+                    return { ...current, loop: nextLoop };
+                  }
+                  const rest = { ...current };
+                  delete rest.loop;
+                  return rest;
+                }
+                return current;
+              });
+            }}
+            className={`rounded border px-1.5 py-0.5 text-[11px] ${getLoopSelectClass(node.loop)}`}
+          >
+            {LOOP_OPTIONS.map((option) => (
+              <option key={option.label} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+
           {/* Pemilih warna benang khusus per Round/Row (motif belang / stripes) */}
           <span className="inline-flex items-center gap-1">
             <input

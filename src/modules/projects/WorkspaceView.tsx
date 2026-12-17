@@ -23,7 +23,7 @@ import {
 } from "../scene";
 import { usePatternSync } from "../sync";
 import { TextEditorPanel } from "../text-editor";
-import type { ConstructionMode, Project } from "./types";
+import type { ConstructionMode, Project, StuffingMode } from "./types";
 
 const SAMPLE_SPHERE_PATTERN = [
   "Round 1: MR 6 SC (6)",
@@ -68,6 +68,7 @@ interface WorkspaceViewProps {
   onUpdateContinuousColor: (nextColor: string) => void;
   onUpdateContinuousSafetyEyes: (nextEyes: SafetyEyesConfig) => void;
   onUpdateContinuousStitchMarker: (nextMarker: StitchMarkerConfig) => void;
+  onUpdateStuffingMode: (nextMode: StuffingMode) => void;
   onUpdateActivePattern: (nextPattern: PatternDocument) => void;
 }
 
@@ -146,6 +147,7 @@ export function WorkspaceView({
   onUpdateContinuousColor,
   onUpdateContinuousSafetyEyes,
   onUpdateContinuousStitchMarker,
+  onUpdateStuffingMode,
   onUpdateActivePattern,
 }: WorkspaceViewProps) {
   const [editorMode, setEditorMode] = useState<EditorMode>("puzzle");
@@ -678,6 +680,8 @@ export function WorkspaceView({
             assembly={sceneAssembly}
             activePart={activePart}
             isDraftInvalid={syncState.syncStatus === "invalid"}
+            stuffingMode={project.appearance.stuffingMode ?? "auto"}
+            onChangeStuffingMode={onUpdateStuffingMode}
             onSelectPart={(partId) => {
               flushTextDraft();
               onSelectPart(partId);

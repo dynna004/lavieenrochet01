@@ -195,4 +195,41 @@ describe("Dual-editor synchronization in Workspace (T-03, T-04, T-05)", () => {
 
     await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
   });
+
+  it("syncs FLO/BLO modifiers bidirectionally between Puzzle Editor and Text Editor including shorthand 6 BLO", async () => {
+    await openFreshProject("loop-sync", "Basket Base");
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Round" }));
+    const round1Region = screen.getByRole("region", { name: "Round 1" });
+    fireEvent.change(within(round1Region).getByLabelText("Loop for Round 1"), {
+      target: { value: "BLO" },
+    });
+    fireEvent.click(within(round1Region).getByRole("button", { name: "+ SC" }));
+    fireEvent.change(within(round1Region).getByLabelText("Stitch count for SC"), {
+      target: { value: "6" },
+    });
+    fireEvent.change(within(round1Region).getByLabelText("Loop for 6 SC block"), {
+      target: { value: "FLO" },
+    });
+    fireEvent.click(within(round1Region).getByRole("button", { name: "+ Repeat" }));
+    fireEvent.change(within(round1Region).getByLabelText("Loop for Repeat x6 block"), {
+      target: { value: "BLO" },
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    const textarea = screen.getByLabelText("Crochet pattern text editor") as HTMLTextAreaElement;
+    expect(textarea.value).toBe("Round 1 [BLO]: 6 FLO SC, BLO (SC, INC) x6");
+
+    // Edit using shorthand "6 BLO" in Text Editor and verify it syncs back into Puzzle Editor
+    fireEvent.change(textarea, { target: { value: "Round 1: 6 BLO (6)" } });
+    fireEvent.blur(textarea);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Puzzle Editor" }));
+    const syncedRound1 = screen.getByRole("region", { name: "Round 1" });
+    expect(
+      (within(syncedRound1).getByLabelText("Loop for 6 SC block") as HTMLSelectElement).value,
+    ).toBe("BLO");
+
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+  });
 });

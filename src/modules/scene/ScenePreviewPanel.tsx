@@ -8,6 +8,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { GeometryStatus, SceneAssemblyData } from "../geometry";
 import type { AmigurumiPart } from "../parts";
+import type { StuffingMode } from "../projects";
 import { SceneErrorBoundary } from "./SceneErrorBoundary";
 import type { RenderStyleMode } from "./ThreeAmigurumiCanvas";
 
@@ -20,9 +21,33 @@ interface ScenePreviewPanelProps {
   assembly: SceneAssemblyData;
   activePart: AmigurumiPart | null;
   isDraftInvalid: boolean;
+  stuffingMode?: StuffingMode;
+  onChangeStuffingMode?: (nextMode: StuffingMode) => void;
   onSelectPart: (partId: string) => void;
   useWebGlCanvas?: boolean;
 }
+
+const STUFFING_MODE_OPTIONS: ReadonlyArray<{
+  value: StuffingMode;
+  label: string;
+  title: string;
+}> = [
+  {
+    value: "auto",
+    label: "Auto",
+    title: "Otomatis: alas datar saat terbuka, bulat isi dakron saat ada DEC",
+  },
+  {
+    value: "stuffed",
+    label: "Dakron",
+    title: "Selalu bulat isi dakron (kubah kepala MR membulat sejak Round awal sebelum DEC)",
+  },
+  {
+    value: "open",
+    label: "Open",
+    title: "Selalu beralas datar terbuka seperti mangkok atau wadah",
+  },
+];
 
 const STATUS_BADGE: Record<GeometryStatus, { label: string; style: string }> = {
   empty: { label: "Empty", style: "border-stone-200 bg-white/90 text-stone-700" },
@@ -40,6 +65,8 @@ export function ScenePreviewPanel({
   assembly,
   activePart,
   isDraftInvalid,
+  stuffingMode = "auto",
+  onChangeStuffingMode,
   onSelectPart,
   useWebGlCanvas,
 }: ScenePreviewPanelProps) {
@@ -124,6 +151,31 @@ export function ScenePreviewPanel({
               </button>
             </div>
           )}
+
+          {onChangeStuffingMode && (
+            <div
+              role="group"
+              aria-label="3D stuffing mode"
+              className="ml-1 flex rounded-lg bg-stone-100 p-0.5"
+            >
+              {STUFFING_MODE_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  title={option.title}
+                  aria-pressed={stuffingMode === option.value}
+                  onClick={() => onChangeStuffingMode(option.value)}
+                  className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
+                    stuffingMode === option.value
+                      ? "bg-amber-700 text-white shadow-2xs"
+                      : "text-stone-600 hover:text-stone-900"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <button
@@ -192,7 +244,8 @@ export function ScenePreviewPanel({
             <div className="flex h-full min-h-[380px] flex-1 flex-col justify-between rounded-xl border border-stone-200 bg-[#f5f1eb] p-4 pt-14 pb-16 text-xs text-stone-700">
               <p className="font-medium text-stone-800">
                 3D Approximation Active ({renderableParts.length}{" "}
-                {renderableParts.length === 1 ? "part" : "parts"} rendered · mode: {renderMode})
+                {renderableParts.length === 1 ? "part" : "parts"} rendered · mode: {renderMode}
+                {stuffingMode !== "auto" ? ` · fill: ${stuffingMode}` : ""})
               </p>
               <ul aria-label="Rendered 3D parts" className="my-3 space-y-1.5 overflow-y-auto">
                 {renderableParts.map((part) => (

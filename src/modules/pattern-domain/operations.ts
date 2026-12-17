@@ -317,6 +317,7 @@ function stripNodeIds(node: PatternNode): unknown {
         number: node.number,
         declaredCount: node.declaredCount ?? null,
         color: node.color?.toLowerCase() ?? null,
+        loop: node.loop ?? null,
         children: node.children.map(stripNodeIds),
       };
     case "magicRing":
@@ -327,6 +328,7 @@ function stripNodeIds(node: PatternNode): unknown {
         kind: node.kind,
         count: node.count,
         color: node.color?.toLowerCase() ?? null,
+        loop: node.loop ?? null,
       };
     case "increase":
       return {
@@ -334,6 +336,7 @@ function stripNodeIds(node: PatternNode): unknown {
         stitch: node.stitch,
         count: node.count,
         color: node.color?.toLowerCase() ?? null,
+        loop: node.loop ?? null,
       };
     case "decrease":
       return {
@@ -341,6 +344,7 @@ function stripNodeIds(node: PatternNode): unknown {
         stitch: node.stitch,
         count: node.count,
         color: node.color?.toLowerCase() ?? null,
+        loop: node.loop ?? null,
       };
     case "chain":
       return { type: "chain", count: node.count };
@@ -349,6 +353,7 @@ function stripNodeIds(node: PatternNode): unknown {
         type: "repeat",
         times: node.times,
         color: node.color?.toLowerCase() ?? null,
+        loop: node.loop ?? null,
         children: node.children.map(stripNodeIds),
       };
     case "join":

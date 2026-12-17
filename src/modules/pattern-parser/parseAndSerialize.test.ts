@@ -153,4 +153,57 @@ describe("pattern-parser and pattern-serializer", () => {
       expect(arePatternDocumentsSemanticallyEqual(parsed.document, reparsed.document)).toBe(true);
     }
   });
+
+  it("parses, normalizes, and round-trips FLO/BLO modifiers at block, repeat, and round levels including shorthand", () => {
+    const input = [
+      "Round 1: MR 6 SC (6)",
+      "Round 2: 6blo, blo 6, blo inc, flo dec (15)",
+      "Round 3 [BLO] [#7B9E89]: 12 SC, 3 SC FLO (15)",
+      "R4 FLO: BLO (SC, INC) x3, (2 SC, DEC) x3 [FLO] (18)",
+      "Row 1 [BLO]: 4 FLO HDC, 2 BLO SL ST (4)",
+    ].join("\n");
+
+    const parsed = parsePatternText(input);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const normalized = serializePattern(parsed.document);
+    expect(normalized).toBe(
+      [
+        "Round 1: MR 6 SC (6)",
+        "Round 2: 6 BLO SC, 6 BLO SC, BLO INC, FLO DEC (15)",
+        "Round 3 [BLO] [#7b9e89]: 12 SC, 3 FLO SC (15)",
+        "Round 4 [FLO]: BLO (SC, INC) x3, FLO (2 SC, DEC) x3 (18)",
+        "Row 1 [BLO]: 4 FLO HDC, 2 BLO SL ST (4)",
+      ].join("\n"),
+    );
+
+    const reparsed = parsePatternText(normalized);
+    expect(reparsed.ok).toBe(true);
+    if (reparsed.ok) {
+      expect(arePatternDocumentsSemanticallyEqual(parsed.document, reparsed.document)).toBe(true);
+    }
+  });
+
+  it("rejects invalid or duplicate FLO/BLO loop modifiers explicitly", () => {
+    const invalidTargets = [
+      "Round 1: BLO MR 6 SC (6)",
+      "Round 2: 6 BLO CH",
+      "Round 3: BLO 6 SC FLO (6)",
+    ].join("\n");
+
+    const parsed = parsePatternText(invalidTargets);
+    expect(parsed.ok).toBe(false);
+    if (parsed.ok) return;
+
+    expect(parsed.diagnostics.some((d) => d.line === 1 && d.code === "INVALID_LOOP_TARGET")).toBe(
+      true,
+    );
+    expect(parsed.diagnostics.some((d) => d.line === 2 && d.code === "INVALID_LOOP_TARGET")).toBe(
+      true,
+    );
+    expect(
+      parsed.diagnostics.some((d) => d.line === 3 && d.code === "DUPLICATE_LOOP_MODIFIER"),
+    ).toBe(true);
+  });
 });

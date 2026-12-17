@@ -120,4 +120,19 @@ describe("TypeScript Pattern Engine & Validation Fixtures (T-06, T-07)", () => {
     expect(warningCodes).toContain("NON_SEQUENTIAL_NUMBER");
     expect(warningCodes).toContain("MIXED_ROUND_AND_ROW");
   });
+
+  it("warns when FLO/BLO is used directly inside a Magic Ring round without breaking stitch counts", () => {
+    const parsed = typeScriptPatternEngine.parse(
+      ["Round 1: MR 6 BLO (6)", "Round 2 [BLO]: INC x6 (12)", "Round 3: 12 FLO (12)"].join("\n"),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const result = typeScriptPatternEngine.validate(parsed.document);
+    expect(result.valid).toBe(true);
+    expect(result.rounds.map((r) => r.calculatedCount)).toEqual([6, 12, 12]);
+    expect(result.rounds[0].diagnostics.some((d) => d.code === "LOOP_IN_MAGIC_RING")).toBe(true);
+    expect(result.rounds[1].diagnostics).toEqual([]);
+    expect(result.rounds[2].diagnostics).toEqual([]);
+  });
 });

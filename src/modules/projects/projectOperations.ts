@@ -15,6 +15,7 @@ import {
   type ConstructionMode,
   type CreateProjectInput,
   type Project,
+  type StuffingMode,
 } from "./types";
 
 export function createProject(input: CreateProjectInput): Project {
@@ -133,6 +134,19 @@ export function updateProjectStitchMarker(
     appearance: {
       ...project.appearance,
       stitchMarker: { ...stitchMarker },
+    },
+  });
+}
+
+/**
+ * Memperbarui mode pengisian dakron 3D (`auto` | `stuffed` | `open`) tanpa mengubah data pola crochet.
+ */
+export function updateProjectStuffingMode(project: Project, stuffingMode: StuffingMode): Project {
+  return touchProject({
+    ...project,
+    appearance: {
+      ...project.appearance,
+      stuffingMode,
     },
   });
 }

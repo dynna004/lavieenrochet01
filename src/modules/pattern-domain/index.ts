@@ -20,4 +20,5 @@ export type {
   PatternDocumentMetadata,
   PatternNode,
   StitchKind,
+  StitchLoop,
 } from "./types";

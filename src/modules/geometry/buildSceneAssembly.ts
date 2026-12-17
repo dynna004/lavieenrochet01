@@ -6,7 +6,7 @@
  */
 import type { StitchMarkerConfig } from "../parts";
 import { createEmptyPatternDocument } from "../pattern-domain";
-import type { Project } from "../projects";
+import type { Project, StuffingMode } from "../projects";
 import { generateGeometryFromPattern } from "./patternToGeometry";
 import type {
   GeometryProfileOptions,
@@ -15,17 +15,19 @@ import type {
   ScenePartRenderItem,
 } from "./types";
 
-function mergeMarkerGeometryOptions(
+function mergePartGeometryOptions(
   baseOptions: GeometryProfileOptions | undefined,
   stitchMarker: StitchMarkerConfig | undefined,
+  stuffingMode: StuffingMode | undefined,
 ): GeometryProfileOptions | undefined {
-  if (!stitchMarker) {
+  if (!stitchMarker && !stuffingMode) {
     return baseOptions;
   }
   return {
     ...baseOptions,
-    startAngleDeg: baseOptions?.startAngleDeg ?? stitchMarker.startAngleDeg,
-    spiralDriftStitches: baseOptions?.spiralDriftStitches ?? stitchMarker.spiralDriftStitches,
+    startAngleDeg: baseOptions?.startAngleDeg ?? stitchMarker?.startAngleDeg,
+    spiralDriftStitches: baseOptions?.spiralDriftStitches ?? stitchMarker?.spiralDriftStitches,
+    stuffingMode: baseOptions?.stuffingMode ?? stuffingMode,
   };
 }
 
@@ -40,7 +42,11 @@ export function buildSceneAssembly(
     const pattern = project.continuousPattern ?? createEmptyPatternDocument("continuous");
     const geometry = generateGeometryFromPattern(
       pattern,
-      mergeMarkerGeometryOptions(options, project.appearance.stitchMarker),
+      mergePartGeometryOptions(
+        options,
+        project.appearance.stitchMarker,
+        project.appearance.stuffingMode,
+      ),
     );
     warnings.push(...geometry.warnings);
 
@@ -73,7 +79,11 @@ export function buildSceneAssembly(
   for (const part of project.parts) {
     const geometry = generateGeometryFromPattern(
       part.pattern,
-      mergeMarkerGeometryOptions(options, part.appearance.stitchMarker),
+      mergePartGeometryOptions(
+        options,
+        part.appearance.stitchMarker,
+        project.appearance.stuffingMode,
+      ),
     );
     for (const warning of geometry.warnings) {
       warnings.push(`${part.name}: ${warning}`);

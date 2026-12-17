@@ -7,6 +7,7 @@ export {
   updateProjectMetadata,
   updateProjectSafetyEyes,
   updateProjectStitchMarker,
+  updateProjectStuffingMode,
 } from "./projectOperations";
 export {
   CURRENT_SCHEMA_VERSION,
@@ -14,5 +15,6 @@ export {
   type CreateProjectInput,
   type Project,
   type ProjectAppearance,
+  type StuffingMode,
 } from "./types";
 export { WorkspaceView, type SaveStatus } from "./WorkspaceView";

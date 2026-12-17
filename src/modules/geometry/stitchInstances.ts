@@ -17,7 +17,7 @@
  *    - `decrease` (DEC): 2 stitch induk -> **1 stitch anak** di tengah keduanya dengan pangkal
  *      sedikit lebih lebar untuk menyatukan 2 stitch menjadi 1.
  */
-import type { StitchKind } from "../pattern-domain";
+import type { StitchKind, StitchLoop } from "../pattern-domain";
 import type {
   CrossSectionRing,
   ExpandedStitchOperation,
@@ -28,8 +28,25 @@ import type {
 export const MAX_STITCH_INSTANCES_PER_PART = 3600;
 const INC_FAN_RADIANS = 0.2;
 const INC_RADIAL_PUFF = 0.022;
+const BLO_RADIAL_INSET = -0.02;
+const FLO_RADIAL_FLARE = 0.022;
+const BLO_TILT_BIAS = -0.12;
+const FLO_TILT_BIAS = 0.14;
+const ROW_LOOP_Z_OFFSET = 0.018;
 const DEFAULT_BASE_STITCH_HEIGHT = 0.192;
 const BASE_V_STITCH_GEOMETRY_HEIGHT = 0.18;
+
+function getLoopRadialOffset(loop?: StitchLoop): number {
+  if (loop === "BLO") return BLO_RADIAL_INSET;
+  if (loop === "FLO") return FLO_RADIAL_FLARE;
+  return 0;
+}
+
+function getLoopTiltBias(loop?: StitchLoop): number {
+  if (loop === "BLO") return BLO_TILT_BIAS;
+  if (loop === "FLO") return FLO_TILT_BIAS;
+  return 0;
+}
 
 export interface StitchInstanceData {
   position: [number, number, number];
@@ -50,6 +67,25 @@ export interface StitchInstanceData {
   /** Indeks stitch induk pada round sebelumnya (untuk pelacakan sambungan 1→2 INC & 2→1 DEC). */
   parentIndex: number;
   /** Warna benang khusus untuk round ini (opsional; kosong = pakai warna dasar part). */
+  color?: string;
+  /** Modifier loop ("FLO" / "BLO") jika stitch ini dikerjakan hanya di 1 loop. */
+  loop?: StitchLoop;
+}
+
+/**
+ * Representasi visual garis loop tersisa (exposed ridge) dari round/row di bawahnya:
+ * - Saat stitch dikerjakan `BLO`, **front loop** round sebelumnya tampak menonjol di sisi luar.
+ * - Saat stitch dikerjakan `FLO`, **back loop** round sebelumnya tertinggal di sisi dalam/belakang.
+ */
+export interface ExposedLoopInstanceData {
+  position: [number, number, number];
+  rotationY: number;
+  tiltX: number;
+  scale: [number, number, number];
+  roundIndex: number;
+  /** "front" (sisa front loop akibat BLO) atau "back" (sisa back loop akibat FLO). */
+  exposedSide: "front" | "back";
+  /** Warna benang mengikuti round/row sebelumnya (tempat asal loop yang tertinggal). */
   color?: string;
 }
 
@@ -325,6 +361,13 @@ export function generateStitchInstances(
         );
         const halfDelta = (stitchLength - currEffectiveHeight) * 0.5;
         const effectiveY = Number((ring.y + halfDelta).toFixed(4));
+        const facingSign = isRightToLeft ? -1 : 1;
+        const rowLoopZ =
+          op.loop === "BLO"
+            ? Number((-ROW_LOOP_Z_OFFSET * facingSign).toFixed(4))
+            : op.loop === "FLO"
+              ? Number((ROW_LOOP_Z_OFFSET * facingSign).toFixed(4))
+              : 0;
 
         if (op.opKind === "increase") {
           const fanDir = isRightToLeft ? -1 : 1;
@@ -337,9 +380,9 @@ export function generateStitchInstances(
               return instances;
             }
             instances.push({
-              position: [slotX(entry.cursor), effectiveY, 0],
+              position: [slotX(entry.cursor), effectiveY, rowLoopZ],
               rotationY: facingRotY,
-              tiltX: 0,
+              tiltX: Number(getLoopTiltBias(op.loop).toFixed(4)),
               fanZ: Number(entry.fanZ.toFixed(4)),
               scale: [
                 Number((rowWidthScale * 0.94).toFixed(3)),
@@ -351,6 +394,7 @@ export function generateStitchInstances(
               stitchKind: op.stitchKind,
               parentIndex: parentCursor,
               color: op.color ?? ring.color,
+              ...(op.loop ? { loop: op.loop } : {}),
             });
           }
           parentCursor += 1;
@@ -360,9 +404,9 @@ export function generateStitchInstances(
             return instances;
           }
           instances.push({
-            position: [slotX(outCursor), effectiveY, 0],
+            position: [slotX(outCursor), effectiveY, rowLoopZ],
             rotationY: facingRotY,
-            tiltX: 0,
+            tiltX: Number(getLoopTiltBias(op.loop).toFixed(4)),
             fanZ: 0,
             scale: [
               Number((rowWidthScale * 1.18).toFixed(3)),
@@ -374,6 +418,7 @@ export function generateStitchInstances(
             stitchKind: op.stitchKind,
             parentIndex: parentCursor,
             color: op.color ?? ring.color,
+            ...(op.loop ? { loop: op.loop } : {}),
           });
           parentCursor += 2;
           outCursor += 1;
@@ -403,9 +448,9 @@ export function generateStitchInstances(
             return instances;
           }
           instances.push({
-            position: [slotX(outCursor), effectiveY, 0],
+            position: [slotX(outCursor), effectiveY, rowLoopZ],
             rotationY: facingRotY,
-            tiltX: 0,
+            tiltX: Number(getLoopTiltBias(op.loop).toFixed(4)),
             fanZ: 0,
             scale: [Number(rowWidthScale.toFixed(3)), Number(heightScale.toFixed(3)), 1.12],
             roundIndex: rIdx,
@@ -413,6 +458,7 @@ export function generateStitchInstances(
             stitchKind: op.stitchKind,
             parentIndex: parentCursor,
             color: op.color ?? ring.color,
+            ...(op.loop ? { loop: op.loop } : {}),
           });
           parentCursor += 1;
           outCursor += 1;
@@ -563,11 +609,15 @@ export function generateStitchInstances(
 
           const { heightScale, stitchLength } = computeStitchHeightScale(entry.angle);
           const halfDelta = (stitchLength - baseStitchLength) * 0.5;
-          const { tiltX, leanFanZ } = computeDirectionalTilt(segmentDeltas, entry.angle);
+          const { tiltX: rawTiltX, leanFanZ } = computeDirectionalTilt(segmentDeltas, entry.angle);
+          const tiltX = rawTiltX + getLoopTiltBias(op.loop);
           // Pasangan 2 stitch dalam 1 lubang INC sedikit menonjol keluar (radial puff) agar efek melebar & gembulnya nyata
           const effectiveRadius = Math.max(
             0,
-            ring.radius + INC_RADIAL_PUFF + halfDelta * Math.sin(tiltX),
+            ring.radius +
+              INC_RADIAL_PUFF +
+              getLoopRadialOffset(op.loop) +
+              halfDelta * Math.sin(tiltX),
           );
           const effectiveY = Number((ring.y + halfDelta * Math.cos(tiltX)).toFixed(4));
           const placed = computeEllipsePlacement(entry.angle, effectiveRadius);
@@ -588,6 +638,7 @@ export function generateStitchInstances(
             stitchKind: op.stitchKind,
             parentIndex: parentIdx,
             color: op.color ?? ring.color,
+            ...(op.loop ? { loop: op.loop } : {}),
           });
         }
 
@@ -603,7 +654,8 @@ export function generateStitchInstances(
         const angle = (outCursor / totalOut) * Math.PI * 2 + spiralOffset;
         const { heightScale, stitchLength, localDr } = computeStitchHeightScale(angle);
         const halfDelta = (stitchLength - baseStitchLength) * 0.5;
-        const { tiltX, leanFanZ } = computeDirectionalTilt(segmentDeltas, angle);
+        const { tiltX: rawTiltX, leanFanZ } = computeDirectionalTilt(segmentDeltas, angle);
+        const tiltX = rawTiltX + getLoopTiltBias(op.loop);
         // Saat DEC menarik dinding masuk cukup curam, lebarkan sedikit pangkal DEC & geser lembut
         // menjembatani antara round bawah dan round ini agar tidak tampak celah kosong di sisi DEC.
         const steepInwardFactor = localDr < -0.05 ? Math.min(1, (-localDr - 0.05) / 0.25) : 0;
@@ -611,7 +663,10 @@ export function generateStitchInstances(
         const bridgeOutwardShift = steepInwardFactor * 0.035;
         const effectiveRadius = Math.max(
           0,
-          ring.radius + halfDelta * Math.sin(tiltX) + bridgeOutwardShift,
+          ring.radius +
+            getLoopRadialOffset(op.loop) +
+            halfDelta * Math.sin(tiltX) +
+            bridgeOutwardShift,
         );
         const effectiveY = Number((ring.y + halfDelta * Math.cos(tiltX)).toFixed(4));
         const placed = computeEllipsePlacement(angle, effectiveRadius);
@@ -632,6 +687,7 @@ export function generateStitchInstances(
           stitchKind: op.stitchKind,
           parentIndex: parentIdx,
           color: op.color ?? ring.color,
+          ...(op.loop ? { loop: op.loop } : {}),
         });
 
         parentCursor += 2;
@@ -676,8 +732,12 @@ export function generateStitchInstances(
         const angle = (outCursor / totalOut) * Math.PI * 2 + spiralOffset;
         const { heightScale, stitchLength } = computeStitchHeightScale(angle);
         const halfDelta = (stitchLength - baseStitchLength) * 0.5;
-        const { tiltX, leanFanZ } = computeDirectionalTilt(segmentDeltas, angle);
-        const effectiveRadius = Math.max(0, ring.radius + halfDelta * Math.sin(tiltX));
+        const { tiltX: rawTiltX, leanFanZ } = computeDirectionalTilt(segmentDeltas, angle);
+        const tiltX = rawTiltX + getLoopTiltBias(op.loop);
+        const effectiveRadius = Math.max(
+          0,
+          ring.radius + getLoopRadialOffset(op.loop) + halfDelta * Math.sin(tiltX),
+        );
         const effectiveY = Number((ring.y + halfDelta * Math.cos(tiltX)).toFixed(4));
         const placed = computeEllipsePlacement(angle, effectiveRadius);
         currentAngles.push(angle);
@@ -697,6 +757,7 @@ export function generateStitchInstances(
           stitchKind: op.stitchKind,
           parentIndex: parentIdx,
           color: op.color ?? ring.color,
+          ...(op.loop ? { loop: op.loop } : {}),
         });
 
         parentCursor += 1;
@@ -708,4 +769,66 @@ export function generateStitchInstances(
   }
 
   return instances;
+}
+
+/**
+ * Menghasilkan daftar garis benang loop tersisa (exposed front-loop untuk `BLO`,
+ * exposed back-loop untuk `FLO`) tepat di bawah tiap stitch yang memakai modifier loop.
+ * Warna loop tersisa mewarisi round/row sebelumnya (tempat loop tersebut berasal).
+ */
+export function generateExposedLoopInstances(
+  geometry: PartGeometryData,
+  maxVisibleRounds?: number,
+  precomputedStitches?: StitchInstanceData[],
+): ExposedLoopInstanceData[] {
+  const rings: CrossSectionRing[] =
+    maxVisibleRounds !== undefined
+      ? geometry.rings.slice(0, Math.max(0, maxVisibleRounds))
+      : geometry.rings;
+
+  if (rings.length === 0) {
+    return [];
+  }
+
+  const stitches = precomputedStitches ?? generateStitchInstances(geometry, maxVisibleRounds);
+  const exposed: ExposedLoopInstanceData[] = [];
+
+  for (const inst of stitches) {
+    if (!inst.loop) {
+      continue;
+    }
+
+    const prevRing = inst.roundIndex > 0 ? rings[inst.roundIndex - 1] : undefined;
+    const isBlo = inst.loop === "BLO";
+    // Vektor normal keluar permukaan di bidang XZ berdasarkan rotasi Y stitch
+    const nx = Math.sin(inst.rotationY);
+    const nz = Math.cos(inst.rotationY);
+    const normalOffset = isBlo ? 0.048 : -0.048;
+
+    const ridgeY =
+      prevRing !== undefined && !prevRing.isChainOnly
+        ? inst.position[1] -
+          Math.min(0.085, Math.max(0.038, (inst.position[1] - prevRing.y) * 0.45))
+        : inst.position[1] - 0.065;
+
+    const widthScale = Number(
+      (inst.scale[0] * (inst.opKind === "increase" ? 0.85 : 1.05)).toFixed(3),
+    );
+
+    exposed.push({
+      position: [
+        Number((inst.position[0] + nx * normalOffset).toFixed(4)),
+        Number(ridgeY.toFixed(4)),
+        Number((inst.position[2] + nz * normalOffset).toFixed(4)),
+      ],
+      rotationY: inst.rotationY,
+      tiltX: 0,
+      scale: [widthScale, 1.0, 1.0],
+      roundIndex: inst.roundIndex,
+      exposedSide: isBlo ? "front" : "back",
+      color: prevRing?.color ?? inst.color,
+    });
+  }
+
+  return exposed;
 }

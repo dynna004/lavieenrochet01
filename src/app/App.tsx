@@ -28,11 +28,13 @@ import {
   updateProjectMetadata,
   updateProjectSafetyEyes,
   updateProjectStitchMarker,
+  updateProjectStuffingMode,
   WorkspaceView,
   type ConstructionMode,
   type CreateProjectInput,
   type Project,
   type SaveStatus,
+  type StuffingMode,
 } from "../modules/projects";
 import {
   IndexedDbProjectRepository,
@@ -497,6 +499,14 @@ export function App({ repository }: AppProps) {
     [commitActiveProjectUpdate],
   );
 
+  /** Memperbarui mode bentuk pengisian dakron 3D (`auto` | `stuffed` | `open`). */
+  const handleUpdateStuffingMode = useCallback(
+    (nextMode: StuffingMode) => {
+      commitActiveProjectUpdate((current) => updateProjectStuffingMode(current, nextMode));
+    },
+    [commitActiveProjectUpdate],
+  );
+
   /** Menampilkan atau menyembunyikan part tertentu di 3D Preview. */
   const handleTogglePartVisibility = useCallback(
     (partId: string) => {
@@ -581,6 +591,7 @@ export function App({ repository }: AppProps) {
         onUpdateContinuousColor={handleUpdateContinuousColor}
         onUpdateContinuousSafetyEyes={handleUpdateContinuousSafetyEyes}
         onUpdateContinuousStitchMarker={handleUpdateContinuousStitchMarker}
+        onUpdateStuffingMode={handleUpdateStuffingMode}
         onUpdateActivePattern={handleUpdateActivePattern}
       />
     );
