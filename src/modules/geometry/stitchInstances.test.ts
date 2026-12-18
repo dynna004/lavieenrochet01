@@ -362,4 +362,68 @@ describe("stitchInstances (3D Yarn Stitch Topology & Open-Bowl Curvature)", () =
     expect(floBackRidges.every((e) => e.exposedSide === "back")).toBe(true);
     expect(floBackRidges.every((e) => e.color === "#7b9e89")).toBe(true);
   });
+
+  it("tucks a BLO round visibly inward and progressively flattens 50% into the BLO fold in stuffed (Dakron) mode", () => {
+    const normalParsed = parsePatternText(
+      [
+        "Round 1: MR 6 SC",
+        "Round 2: 6 INC",
+        "Round 3: (SC, INC) x6",
+        "Round 4: (2 SC, INC) x6",
+        "Round 5: (3 SC, INC) x6",
+        "Round 6: (4 SC, INC) x6",
+        "Round 7: 36 SC",
+        "Round 8: 36 SC",
+      ].join("\n"),
+    );
+    const bloParsed = parsePatternText(
+      [
+        "Round 1: MR 6 SC",
+        "Round 2: 6 INC",
+        "Round 3: (SC, INC) x6",
+        "Round 4: (2 SC, INC) x6",
+        "Round 5: (3 SC, INC) x6",
+        "Round 6: (4 SC, INC) x6",
+        "Round 7 [BLO]: 36 SC",
+        "Round 8: 36 SC",
+      ].join("\n"),
+    );
+    expect(normalParsed.ok).toBe(true);
+    expect(bloParsed.ok).toBe(true);
+    if (!normalParsed.ok || !bloParsed.ok) return;
+
+    const normalGeom = generateGeometryFromPattern(normalParsed.document, {
+      stuffingMode: "stuffed",
+    });
+    const bloGeom = generateGeometryFromPattern(bloParsed.document, { stuffingMode: "stuffed" });
+
+    const r6 = bloGeom.rings[5];
+    const r7Blo = bloGeom.rings[6];
+    const r8Wall = bloGeom.rings[7];
+    // Ring BLO masuk jauh ke dalam terhadap R6 & dinding R8 ikut berdiri dari posisi masuk (tidak melompat keluar)
+    expect(r7Blo.dominantLoop).toBe("BLO");
+    expect(r6.radius - r7Blo.radius).toBeGreaterThan(0.1);
+    expect(r8Wall.radius).toBeLessThan(r6.radius - 0.06);
+
+    // Kenaikan vertikal tepat saat mulai BLO (R6 -> R7) mendatar 50% dibanding round normal,
+    // dan alas R1..R6 juga mendatar bertahap menuju lipatan BLO
+    const normalR6ToR7Dy = normalGeom.rings[6].y - normalGeom.rings[5].y;
+    const bloR6ToR7Dy = r7Blo.y - r6.y;
+    expect(bloR6ToR7Dy).toBeCloseTo(normalR6ToR7Dy * 0.5, 2);
+    expect(r6.y - bloGeom.rings[0].y).toBeLessThan(
+      (normalGeom.rings[5].y - normalGeom.rings[0].y) * 0.8,
+    );
+
+    const stitches = generateStitchInstances(bloGeom);
+    const r6StitchRadius = Math.hypot(
+      stitches.find((s) => s.roundIndex === 5)!.position[0],
+      stitches.find((s) => s.roundIndex === 5)!.position[2],
+    );
+    const r7StitchRadius = Math.hypot(
+      stitches.find((s) => s.roundIndex === 6)!.position[0],
+      stitches.find((s) => s.roundIndex === 6)!.position[2],
+    );
+    // Tusukan BLO duduk masuk dalam (~0.14+ unit) di belakang pinggiran R6
+    expect(r6StitchRadius - r7StitchRadius).toBeGreaterThan(0.13);
+  });
 });

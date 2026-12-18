@@ -28,16 +28,19 @@ import type {
 export const MAX_STITCH_INSTANCES_PER_PART = 3600;
 const INC_FAN_RADIANS = 0.2;
 const INC_RADIAL_PUFF = 0.022;
-const BLO_RADIAL_INSET = -0.02;
-const FLO_RADIAL_FLARE = 0.022;
-const BLO_TILT_BIAS = -0.12;
-const FLO_TILT_BIAS = 0.14;
-const ROW_LOOP_Z_OFFSET = 0.018;
+const BLO_RADIAL_INSET = -0.032;
+const BLO_PARTIAL_RADIAL_INSET = -0.072;
+const FLO_RADIAL_FLARE = 0.024;
+const BLO_TILT_BIAS = -0.26;
+const FLO_TILT_BIAS = 0.15;
+const ROW_LOOP_Z_OFFSET = 0.036;
 const DEFAULT_BASE_STITCH_HEIGHT = 0.192;
 const BASE_V_STITCH_GEOMETRY_HEIGHT = 0.18;
 
-function getLoopRadialOffset(loop?: StitchLoop): number {
-  if (loop === "BLO") return BLO_RADIAL_INSET;
+function getLoopRadialOffset(loop?: StitchLoop, ringDominantLoop?: StitchLoop): number {
+  if (loop === "BLO") {
+    return ringDominantLoop === "BLO" ? BLO_RADIAL_INSET : BLO_PARTIAL_RADIAL_INSET;
+  }
   if (loop === "FLO") return FLO_RADIAL_FLARE;
   return 0;
 }
@@ -616,7 +619,7 @@ export function generateStitchInstances(
             0,
             ring.radius +
               INC_RADIAL_PUFF +
-              getLoopRadialOffset(op.loop) +
+              getLoopRadialOffset(op.loop, ring.dominantLoop) +
               halfDelta * Math.sin(tiltX),
           );
           const effectiveY = Number((ring.y + halfDelta * Math.cos(tiltX)).toFixed(4));
@@ -664,7 +667,7 @@ export function generateStitchInstances(
         const effectiveRadius = Math.max(
           0,
           ring.radius +
-            getLoopRadialOffset(op.loop) +
+            getLoopRadialOffset(op.loop, ring.dominantLoop) +
             halfDelta * Math.sin(tiltX) +
             bridgeOutwardShift,
         );
@@ -736,7 +739,9 @@ export function generateStitchInstances(
         const tiltX = rawTiltX + getLoopTiltBias(op.loop);
         const effectiveRadius = Math.max(
           0,
-          ring.radius + getLoopRadialOffset(op.loop) + halfDelta * Math.sin(tiltX),
+          ring.radius +
+            getLoopRadialOffset(op.loop, ring.dominantLoop) +
+            halfDelta * Math.sin(tiltX),
         );
         const effectiveY = Number((ring.y + halfDelta * Math.cos(tiltX)).toFixed(4));
         const placed = computeEllipsePlacement(angle, effectiveRadius);
@@ -798,12 +803,28 @@ export function generateExposedLoopInstances(
       continue;
     }
 
+    const currentRing = rings[inst.roundIndex];
     const prevRing = inst.roundIndex > 0 ? rings[inst.roundIndex - 1] : undefined;
     const isBlo = inst.loop === "BLO";
     // Vektor normal keluar permukaan di bidang XZ berdasarkan rotasi Y stitch
     const nx = Math.sin(inst.rotationY);
     const nz = Math.cos(inst.rotationY);
-    const normalOffset = isBlo ? 0.048 : -0.048;
+    // Pada BLO, front-loop ridge berasal dari pinggir luar round sebelumnya (prevRing)
+    // sehingga offset menyesuaikan seberapa dalam stitch BLO masuk ke belakangnya.
+    let normalOffset = isBlo ? (currentRing?.dominantLoop === "BLO" ? 0.125 : 0.072) : -0.068;
+
+    if (
+      isBlo &&
+      prevRing &&
+      !prevRing.isChainOnly &&
+      currentRing?.sourceType === "round" &&
+      prevRing.sourceType === "round"
+    ) {
+      const [cx, cz] = currentRing.centerOffset ?? [0, 0];
+      const currentStitchRadius = Math.hypot(inst.position[0] - cx, inst.position[2] - cz);
+      const radialGap = prevRing.radius - currentStitchRadius;
+      normalOffset = Math.max(0.068, Math.min(0.175, radialGap + 0.014));
+    }
 
     const ridgeY =
       prevRing !== undefined && !prevRing.isChainOnly
@@ -823,7 +844,7 @@ export function generateExposedLoopInstances(
       ],
       rotationY: inst.rotationY,
       tiltX: 0,
-      scale: [widthScale, 1.0, 1.0],
+      scale: [widthScale, 1.05, 1.05],
       roundIndex: inst.roundIndex,
       exposedSide: isBlo ? "front" : "back",
       color: prevRing?.color ?? inst.color,

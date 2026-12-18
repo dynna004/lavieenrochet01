@@ -696,6 +696,13 @@ function buildLatheProfile(
   const roundHeightMultipliers = circularRounds.map((round) =>
     computeRoundAverageHeightMultiplier(stitchOpsByNodeId.get(round.nodeId) ?? []),
   );
+  const roundDominantLoops = circularRounds.map((round) =>
+    computeDominantLoop(stitchOpsByNodeId.get(round.nodeId) ?? []),
+  );
+  const firstBloIdx = roundDominantLoops.findIndex((loop) => loop === "BLO");
+  const hasOpeningBloFold =
+    firstBloIdx >= 1 &&
+    (firstPlateauEndIdx > 0 ? firstBloIdx <= firstPlateauEndIdx + 1 : firstBloIdx <= 2);
 
   const rawRings: CrossSectionRing[] = [];
   let currentY = 0;
@@ -810,6 +817,16 @@ function buildLatheProfile(
         }
       }
 
+      // Saat BLO memulai lipatan masuk (mis. alas datar R1..R6 lalu R7 [BLO]),
+      // datarkan kenaikan vertikal secara bertahap hingga 50% pas di awal BLO agar
+      // permukaan benar-benar makin mendatar ke dalam mengikuti tekukan loop belakang.
+      if (hasOpeningBloFold && i <= firstBloIdx) {
+        const bloProgress = i / firstBloIdx;
+        dy *= 1 - 0.5 * bloProgress;
+      } else if (roundDominantLoops[i] === "BLO") {
+        dy *= 0.5;
+      }
+
       currentY += dy;
 
       // 1. Terapkan kemiringan sumbu yang sudah terakumulasi dari round sebelumnya
@@ -896,7 +913,7 @@ function buildLatheProfile(
       cumulativeLeanZ -= dirZ * asymmetryRatio * 0.35;
     }
 
-    const dominantLoop = computeDominantLoop(roundStitchOps);
+    const dominantLoop = roundDominantLoops[i];
 
     rawRings.push({
       roundNumber: round.number,
@@ -1104,7 +1121,15 @@ function buildLatheProfile(
 
     // Ring bahu tepat di ujung kubah (mis. R4 pada kepala 24 SC) dibulatkan progresif
     // agar transisi kubah -> dinding melengkung halus tanpa sudut patah.
-    if (isClosedOrClosing && idx === firstPlateauEndIdx && currCount === nextCount) {
+    // Kecuali jika round berikutnya memakai BLO: biarkan pinggir bawah BLO tetap penuh agar lekukan BLO
+    // benar-benar masuk ke dalam terhadap round di bawahnya!
+    const nextRingIsBlo = tensionRings[idx + 1]?.dominantLoop === "BLO";
+    if (
+      isClosedOrClosing &&
+      idx === firstPlateauEndIdx &&
+      currCount === nextCount &&
+      !nextRingIsBlo
+    ) {
       return {
         ...ring,
         radius: ring.radius * (0.935 - 0.06 * elongatedHeadBlend),
@@ -1156,49 +1181,66 @@ function buildLatheProfile(
 
   // Relaksasi Laplacian halus (1 pass) pada radius & pergeseran pusat ring interior non-silinder:
   // - JANGAN mengempiskan puncak pelebaran INC agar definisi INC yang melebar tetap tegas & gembul.
-  // - Pertahankan sudut tajam pada transisi `BLO` (lipatan siku ke dalam) dan flare `FLO` (mekar keluar).
+  // - Pertahankan sudut tajam pada transisi `BLO` dengan lekukan masuk yang dalam dan bertahap,
+  //   serta meneruskan sebagian offset ke dinding normal di atasnya agar tidak melompat keluar lagi.
+  let carriedBloInset = 0;
   const relaxedRings: CrossSectionRing[] = convexRings.map((ring, idx) => {
-    const loopRadialOffset =
-      ring.dominantLoop === "BLO"
-        ? -stitchWidth * 0.12
-        : ring.dominantLoop === "FLO"
-          ? stitchWidth * 0.13
-          : 0;
+    const isInterior = convexRings.length >= 3 && idx > 0 && idx < convexRings.length - 1;
+    let baseSmoothR = ring.radius;
+    let smoothCenter: [number, number] | undefined = ring.centerOffset;
 
-    if (convexRings.length < 3 || idx === 0 || idx === convexRings.length - 1) {
-      if (loopRadialOffset !== 0) {
-        return {
-          ...ring,
-          radius: Math.max(0.02, ring.radius + loopRadialOffset),
-        };
-      }
-      return ring;
+    if (isInterior) {
+      const prevRing = convexRings[idx - 1];
+      const nextRing = convexRings[idx + 1];
+      const isBloCreaseBoundary =
+        ring.dominantLoop === "BLO" ||
+        nextRing.dominantLoop === "BLO" ||
+        prevRing.dominantLoop === "BLO";
+      const isFloFlare = ring.dominantLoop === "FLO";
+      const isOutwardFlareShoulder = ring.radius > prevRing.radius + 0.02;
+      const rawSmoothR = prevRing.radius * 0.1 + ring.radius * 0.8 + nextRing.radius * 0.1;
+      baseSmoothR =
+        isUniformCylinder || isBloCreaseBoundary
+          ? ring.radius
+          : isOutwardFlareShoulder || isFloFlare
+            ? Math.max(ring.radius, rawSmoothR)
+            : rawSmoothR;
+
+      const [px, pz] = prevRing.centerOffset ?? [0, 0];
+      const [cx, cz] = ring.centerOffset ?? [0, 0];
+      const [nx, nz] = nextRing.centerOffset ?? [0, 0];
+      smoothCenter = [
+        Number((px * 0.18 + cx * 0.64 + nx * 0.18).toFixed(4)),
+        Number((pz * 0.18 + cz * 0.64 + nz * 0.18).toFixed(4)),
+      ];
     }
 
-    const prevRing = convexRings[idx - 1];
-    const nextRing = convexRings[idx + 1];
-    const isBloCreaseBoundary = ring.dominantLoop === "BLO" || nextRing.dominantLoop === "BLO";
-    const isFloFlare = ring.dominantLoop === "FLO";
-    const isOutwardFlareShoulder = ring.radius > prevRing.radius + 0.02;
-    const rawSmoothR = prevRing.radius * 0.1 + ring.radius * 0.8 + nextRing.radius * 0.1;
-    const baseSmoothR =
-      isUniformCylinder || isBloCreaseBoundary
-        ? ring.radius
-        : isOutwardFlareShoulder || isFloFlare
-          ? Math.max(ring.radius, rawSmoothR)
-          : rawSmoothR;
+    let loopRadialOffset = 0;
+    if (ring.dominantLoop === "BLO") {
+      const firstStepInset = Math.min(stitchWidth * 0.62, baseSmoothR * 0.24);
+      const consecutiveStepInset = Math.min(stitchWidth * 0.34, baseSmoothR * 0.12);
+      const maxTotalInset = baseSmoothR * 0.38;
+      carriedBloInset =
+        carriedBloInset > 0
+          ? Math.min(maxTotalInset, carriedBloInset + consecutiveStepInset)
+          : firstStepInset;
+      loopRadialOffset = -carriedBloInset;
+    } else if (ring.dominantLoop === "FLO") {
+      carriedBloInset = 0;
+      loopRadialOffset = stitchWidth * 0.14;
+    } else if (carriedBloInset > 0.005) {
+      // Dinding normal di atas round BLO tetap berdiri dari posisi masuk BLO (melonggar perlahan)
+      carriedBloInset *= 0.75;
+      loopRadialOffset = -carriedBloInset;
+    } else {
+      carriedBloInset = 0;
+    }
+
     const smoothR = Math.max(0.02, baseSmoothR + loopRadialOffset);
-
-    const [px, pz] = prevRing.centerOffset ?? [0, 0];
-    const [cx, cz] = ring.centerOffset ?? [0, 0];
-    const [nx, nz] = nextRing.centerOffset ?? [0, 0];
-    const smoothCx = px * 0.18 + cx * 0.64 + nx * 0.18;
-    const smoothCz = pz * 0.18 + cz * 0.64 + nz * 0.18;
-
     return {
       ...ring,
       radius: smoothR,
-      centerOffset: [Number(smoothCx.toFixed(4)), Number(smoothCz.toFixed(4))],
+      ...(smoothCenter ? { centerOffset: smoothCenter } : {}),
     };
   });
 
