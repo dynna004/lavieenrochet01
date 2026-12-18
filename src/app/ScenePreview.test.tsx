@@ -1,7 +1,7 @@
 /**
  * Integration tests untuk 3D Preview dan perakitan multi-part (skenario T-08 & T-09).
  */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { IDBFactory } from "fake-indexeddb";
 import { SceneErrorBoundary } from "../modules/scene";
 import { IndexedDbProjectRepository } from "../modules/storage";
@@ -342,4 +342,85 @@ describe("3D Preview & Part Assembly (T-08, T-09)", () => {
     expect(screen.getByText(/fill: stuffed/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Dakron" })).toHaveAttribute("aria-pressed", "true");
   });
+
+  it("measures the 20-round chick pattern as 4.2 cm, supports round range, unit switching, custom calibration, and persists across reload", async () => {
+    const { factory, dbName, unmount } = await createAndOpenProject("size-ruler-db", "Anak Ayam");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    const textarea = screen.getByLabelText("Crochet pattern text editor");
+    fireEvent.change(textarea, {
+      target: {
+        value: [
+          "Round 1: MR 6 SC",
+          "Round 2: 6 INC",
+          "Round 3: (SC, INC) x6",
+          "Round 4: (2 SC, INC) x6",
+          "Round 5: 24 SC",
+          "Round 6: 24 SC",
+          "Round 7: 24 SC",
+          "Round 8: 24 SC",
+          "Round 9: 24 SC",
+          "Round 10: 5 INC, 14 SC, 5 INC",
+          "Round 11: INC, 32 SC, INC",
+          "Round 12: 36 SC",
+          "Round 13: 36 SC",
+          "Round 14: 36 SC",
+          "Round 15: 36 SC",
+          "Round 16: (4 SC, DEC) x6",
+          "Round 17: (3 SC, DEC) x6",
+          "Round 18: (2 SC, DEC) x6",
+          "Round 19: (SC, DEC) x6",
+          "Round 20: 6 DEC",
+        ].join("\n"),
+      },
+    });
+    fireEvent.blur(textarea);
+    expect(screen.getByLabelText("3D preview status")).toHaveTextContent("Ready");
+
+    // Live height badge in 3D HUD immediately reads 4.2 cm for the 20-round chick
+    const hudRulerBtn = screen.getByLabelText("Toggle 3D ruler HUD");
+    expect(hudRulerBtn).toHaveTextContent("4.2 cm");
+    expect(hudRulerBtn).toHaveAttribute("aria-pressed", "false");
+
+    // Toggle 3D height ruler ON
+    fireEvent.click(hudRulerBtn);
+    expect(hudRulerBtn).toHaveAttribute("aria-pressed", "true");
+    const rulerPanel = within(screen.getByLabelText("Size and height ruler controls"));
+    expect(rulerPanel.getByLabelText("Estimated real-world height")).toHaveTextContent("4.2 cm");
+    expect(screen.getByLabelText("3D height measurement readout")).toHaveTextContent("H 4.2 cm");
+    expect(screen.getByText(/ruler\(4\.2 cm\)/)).toBeInTheDocument();
+
+    // Measure head-only range R1..R9 and then reset to Full
+    fireEvent.change(rulerPanel.getByLabelText("Measure to round"), { target: { value: "9" } });
+    expect(screen.getByLabelText("3D height measurement readout")).toHaveTextContent("R1–R9");
+    expect(rulerPanel.getByLabelText("Estimated real-world height")).not.toHaveTextContent(
+      "4.2 cm",
+    );
+    fireEvent.click(rulerPanel.getByRole("button", { name: "Full" }));
+    expect(rulerPanel.getByLabelText("Estimated real-world height")).toHaveTextContent("4.2 cm");
+
+    // Switch unit to mm -> 42.0 mm, then back to cm
+    fireEvent.click(rulerPanel.getByRole("button", { name: "mm" }));
+    expect(rulerPanel.getByLabelText("Estimated real-world height")).toHaveTextContent("42.0 mm");
+    fireEvent.click(rulerPanel.getByRole("button", { name: "cm" }));
+    expect(rulerPanel.getByLabelText("Estimated real-world height")).toHaveTextContent("4.2 cm");
+
+    // Calibrate current model to 5.0 cm -> updates readout and persists across reload
+    fireEvent.change(rulerPanel.getByLabelText("Calibrate actual height"), {
+      target: { value: "5.0" },
+    });
+    fireEvent.click(rulerPanel.getByRole("button", { name: "Apply" }));
+    expect(rulerPanel.getByLabelText("Estimated real-world height")).toHaveTextContent("5.0 cm");
+    expect(screen.getByText(/ruler\(5\.0 cm\)/)).toBeInTheDocument();
+
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+
+    unmount();
+    const reloadedRepo = new IndexedDbProjectRepository({ dbName, indexedDbFactory: factory });
+    render(<App repository={reloadedRepo} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(screen.getByText(/ruler\(5\.0 cm\)/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Estimated real-world height")).toHaveTextContent("5.0 cm");
+  }, 30000);
 });

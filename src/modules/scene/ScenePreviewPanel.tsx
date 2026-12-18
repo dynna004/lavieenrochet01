@@ -6,7 +6,7 @@
  * - Menangani seluruh state eksplisit (Empty, Loading, Ready, Partial, Unsupported, Error).
  */
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import type { GeometryStatus, SceneAssemblyData } from "../geometry";
+import type { GeometryStatus, SceneAssemblyData, SceneMeasurementResult } from "../geometry";
 import type { AmigurumiPart } from "../parts";
 import type { StuffingMode } from "../projects";
 import { SceneErrorBoundary } from "./SceneErrorBoundary";
@@ -23,6 +23,11 @@ interface ScenePreviewPanelProps {
   isDraftInvalid: boolean;
   stuffingMode?: StuffingMode;
   onChangeStuffingMode?: (nextMode: StuffingMode) => void;
+  measurement?: SceneMeasurementResult;
+  showRuler?: boolean;
+  onToggleRuler?: () => void;
+  visibleRoundsLimit?: number | null;
+  onChangeVisibleRoundsLimit?: (limit: number | null) => void;
   onSelectPart: (partId: string) => void;
   useWebGlCanvas?: boolean;
 }
@@ -67,6 +72,11 @@ export function ScenePreviewPanel({
   isDraftInvalid,
   stuffingMode = "auto",
   onChangeStuffingMode,
+  measurement,
+  showRuler = false,
+  onToggleRuler,
+  visibleRoundsLimit: controlledVisibleRoundsLimit,
+  onChangeVisibleRoundsLimit,
   onSelectPart,
   useWebGlCanvas,
 }: ScenePreviewPanelProps) {
@@ -90,12 +100,19 @@ export function ScenePreviewPanel({
     [renderableParts],
   );
 
-  const [visibleRoundsLimit, setVisibleRoundsLimit] = useState<number | null>(null);
+  const [uncontrolledVisibleRoundsLimit, setUncontrolledVisibleRoundsLimit] = useState<
+    number | null
+  >(null);
+  const visibleRoundsLimit =
+    controlledVisibleRoundsLimit !== undefined
+      ? controlledVisibleRoundsLimit
+      : uncontrolledVisibleRoundsLimit;
+  const setVisibleRoundsLimit = onChangeVisibleRoundsLimit ?? setUncontrolledVisibleRoundsLimit;
 
   // Reset slider ke tampil penuh ("All") jika jumlah round berubah drastis atau part kosong
   useEffect(() => {
     setVisibleRoundsLimit(null);
-  }, [maxAvailableRounds]);
+  }, [maxAvailableRounds, setVisibleRoundsLimit]);
 
   const effectiveVisibleRounds =
     visibleRoundsLimit !== null && maxAvailableRounds > 0
@@ -178,15 +195,56 @@ export function ScenePreviewPanel({
           )}
         </div>
 
-        <button
-          type="button"
-          disabled={renderableParts.length === 0}
-          onClick={() => setResetSignal((prev) => prev + 1)}
-          className="pointer-events-auto rounded-xl border border-stone-200/80 bg-white/85 px-3 py-1.5 text-[11px] font-medium text-stone-800 shadow-xs backdrop-blur-md transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          Reset Camera
-        </button>
+        <div className="pointer-events-auto flex items-center gap-1.5">
+          {measurement?.hasMeasurement && onToggleRuler && (
+            <button
+              type="button"
+              aria-pressed={showRuler}
+              aria-label="Toggle 3D ruler HUD"
+              title="Toggle 3D height ruler overlay"
+              onClick={onToggleRuler}
+              className={`rounded-xl border px-2.5 py-1.5 font-mono text-[11px] font-semibold shadow-xs backdrop-blur-md transition ${
+                showRuler
+                  ? "border-amber-700 bg-amber-700 text-white hover:bg-amber-800"
+                  : "border-stone-200/80 bg-white/85 text-stone-800 hover:bg-white"
+              }`}
+            >
+              ↕ {measurement.formattedHeight}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={renderableParts.length === 0}
+            onClick={() => setResetSignal((prev) => prev + 1)}
+            className="rounded-xl border border-stone-200/80 bg-white/85 px-3 py-1.5 text-[11px] font-medium text-stone-800 shadow-xs backdrop-blur-md transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Reset Camera
+          </button>
+        </div>
       </div>
+
+      {/* Overlay ringkasan ukuran fisik saat mode penggaris tinggi 3D aktif */}
+      {showRuler && measurement?.hasMeasurement && (
+        <div className="pointer-events-none absolute top-14 right-3 z-10 flex justify-end">
+          <div
+            aria-label="3D height measurement readout"
+            className="rounded-xl border border-amber-300/90 bg-white/92 px-3 py-1.5 text-[11px] text-stone-800 shadow-xs backdrop-blur-md"
+          >
+            <span className="font-mono font-bold text-amber-900">
+              H {measurement.formattedHeight}
+            </span>
+            <span className="mx-1.5 text-stone-300">|</span>
+            <span className="font-mono text-stone-700">
+              W {measurement.formattedWidth} × D {measurement.formattedDepth}
+            </span>
+            {measurement.roundRangeLabel && (
+              <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-900">
+                {measurement.roundRangeLabel}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Pemberitahuan draft teks invalid di bawah HUD atas */}
       {isDraftInvalid && (
@@ -234,6 +292,7 @@ export function ScenePreviewPanel({
                   activePartId={activePart?.id ?? null}
                   renderMode={renderMode}
                   maxVisibleRounds={visibleRoundsLimit ?? undefined}
+                  rulerOverlay={showRuler ? (measurement?.rulerOverlay ?? null) : null}
                   resetCameraSignal={resetSignal}
                   onSelectPart={onSelectPart}
                 />
@@ -245,7 +304,11 @@ export function ScenePreviewPanel({
               <p className="font-medium text-stone-800">
                 3D Approximation Active ({renderableParts.length}{" "}
                 {renderableParts.length === 1 ? "part" : "parts"} rendered · mode: {renderMode}
-                {stuffingMode !== "auto" ? ` · fill: ${stuffingMode}` : ""})
+                {stuffingMode !== "auto" ? ` · fill: ${stuffingMode}` : ""}
+                {showRuler && measurement?.hasMeasurement
+                  ? ` · ruler(${measurement.formattedHeight})`
+                  : ""}
+                )
               </p>
               <ul aria-label="Rendered 3D parts" className="my-3 space-y-1.5 overflow-y-auto">
                 {renderableParts.map((part) => (

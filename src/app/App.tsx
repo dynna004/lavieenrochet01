@@ -25,6 +25,7 @@ import {
   switchConstructionMode,
   touchProject,
   updateProjectDefaultColor,
+  updateProjectMeasurement,
   updateProjectMetadata,
   updateProjectSafetyEyes,
   updateProjectStitchMarker,
@@ -32,6 +33,7 @@ import {
   WorkspaceView,
   type ConstructionMode,
   type CreateProjectInput,
+  type MeasurementConfig,
   type Project,
   type SaveStatus,
   type StuffingMode,
@@ -507,6 +509,14 @@ export function App({ repository }: AppProps) {
     [commitActiveProjectUpdate],
   );
 
+  /** Memperbarui konfigurasi alat ukur tinggi asli & kalibrasi benang. */
+  const handleUpdateMeasurement = useCallback(
+    (nextMeasurement: MeasurementConfig) => {
+      commitActiveProjectUpdate((current) => updateProjectMeasurement(current, nextMeasurement));
+    },
+    [commitActiveProjectUpdate],
+  );
+
   /** Menampilkan atau menyembunyikan part tertentu di 3D Preview. */
   const handleTogglePartVisibility = useCallback(
     (partId: string) => {
@@ -592,6 +602,7 @@ export function App({ repository }: AppProps) {
         onUpdateContinuousSafetyEyes={handleUpdateContinuousSafetyEyes}
         onUpdateContinuousStitchMarker={handleUpdateContinuousStitchMarker}
         onUpdateStuffingMode={handleUpdateStuffingMode}
+        onUpdateMeasurement={handleUpdateMeasurement}
         onUpdateActivePattern={handleUpdateActivePattern}
       />
     );

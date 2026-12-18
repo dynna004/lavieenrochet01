@@ -14,6 +14,7 @@ import {
   CURRENT_SCHEMA_VERSION,
   type ConstructionMode,
   type CreateProjectInput,
+  type MeasurementConfig,
   type Project,
   type StuffingMode,
 } from "./types";
@@ -147,6 +148,23 @@ export function updateProjectStuffingMode(project: Project, stuffingMode: Stuffi
     appearance: {
       ...project.appearance,
       stuffingMode,
+    },
+  });
+}
+
+/**
+ * Memperbarui konfigurasi alat ukur tinggi asli & kalibrasi benang (`MeasurementConfig`)
+ * tanpa mengubah data pola crochet.
+ */
+export function updateProjectMeasurement(
+  project: Project,
+  measurement: MeasurementConfig,
+): Project {
+  return touchProject({
+    ...project,
+    appearance: {
+      ...project.appearance,
+      measurement: { ...measurement },
     },
   });
 }

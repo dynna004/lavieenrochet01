@@ -4,6 +4,7 @@ export {
   switchConstructionMode,
   touchProject,
   updateProjectDefaultColor,
+  updateProjectMeasurement,
   updateProjectMetadata,
   updateProjectSafetyEyes,
   updateProjectStitchMarker,
@@ -11,8 +12,13 @@ export {
 } from "./projectOperations";
 export {
   CURRENT_SCHEMA_VERSION,
+  DEFAULT_MEASUREMENT_CONFIG,
+  DEFAULT_SC_HEIGHT_MM,
   type ConstructionMode,
   type CreateProjectInput,
+  type MeasurementConfig,
+  type MeasurementScope,
+  type MeasurementUnit,
   type Project,
   type ProjectAppearance,
   type StuffingMode,

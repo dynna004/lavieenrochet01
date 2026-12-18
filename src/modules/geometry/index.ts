@@ -1,5 +1,28 @@
 export { buildSceneAssembly } from "./buildSceneAssembly";
 export {
+  calibrateScHeightMmFromTargetCm,
+  clampScHeightMm,
+  cmToUnitValue,
+  computePartLocalBounds,
+  computeSceneMeasurement,
+  formatRealLength,
+  MAX_SC_HEIGHT_MM,
+  MIN_SC_HEIGHT_MM,
+  SCENE_UNIT_SC_HEIGHT,
+  SCENE_UNIT_SC_WIDTH,
+  scHeightMmToCmPerUnit,
+  transformBoundingBox,
+  unitValueToCm,
+  YARN_GAUGE_PRESETS,
+  type BoundingBox3D,
+  type HeightRulerOverlayData,
+  type HeightRulerTick,
+  type PartLocalBoundsOptions,
+  type SceneMeasurementOptions,
+  type SceneMeasurementResult,
+  type YarnGaugePreset,
+} from "./measurement";
+export {
   classifyRingProfile,
   generateGeometryFromPattern,
   getStitchHeightMultiplier,

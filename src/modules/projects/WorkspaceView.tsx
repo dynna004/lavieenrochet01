@@ -4,8 +4,8 @@
  * - Tengah (paling besar, 1.45fr): 3D Studio Viewport penuh dengan floating HUD.
  * - Kanan (0.95fr, min 380px, scroll internal): Pattern Editor (Puzzle & Text).
  */
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { buildSceneAssembly, suggestDefaultEyeRound } from "../geometry";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { buildSceneAssembly, computeSceneMeasurement, suggestDefaultEyeRound } from "../geometry";
 import {
   PartListPanel,
   type PartTransform,
@@ -18,12 +18,19 @@ import { PuzzleEditor } from "../puzzle-editor";
 import {
   SafetyEyesControls,
   ScenePreviewPanel,
+  SizeRulerControls,
   StitchMarkerControls,
   YarnColorControls,
 } from "../scene";
 import { usePatternSync } from "../sync";
 import { TextEditorPanel } from "../text-editor";
-import type { ConstructionMode, Project, StuffingMode } from "./types";
+import {
+  DEFAULT_MEASUREMENT_CONFIG,
+  type ConstructionMode,
+  type MeasurementConfig,
+  type Project,
+  type StuffingMode,
+} from "./types";
 
 const SAMPLE_SPHERE_PATTERN = [
   "Round 1: MR 6 SC (6)",
@@ -69,6 +76,7 @@ interface WorkspaceViewProps {
   onUpdateContinuousSafetyEyes: (nextEyes: SafetyEyesConfig) => void;
   onUpdateContinuousStitchMarker: (nextMarker: StitchMarkerConfig) => void;
   onUpdateStuffingMode: (nextMode: StuffingMode) => void;
+  onUpdateMeasurement: (nextMeasurement: MeasurementConfig) => void;
   onUpdateActivePattern: (nextPattern: PatternDocument) => void;
 }
 
@@ -148,11 +156,15 @@ export function WorkspaceView({
   onUpdateContinuousSafetyEyes,
   onUpdateContinuousStitchMarker,
   onUpdateStuffingMode,
+  onUpdateMeasurement,
   onUpdateActivePattern,
 }: WorkspaceViewProps) {
   const [editorMode, setEditorMode] = useState<EditorMode>("puzzle");
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(project.name);
+  const [visibleRoundsLimit, setVisibleRoundsLimit] = useState<number | null>(null);
+  const [measureFromRound, setMeasureFromRound] = useState<number | null>(null);
+  const [measureToRound, setMeasureToRound] = useState<number | null>(null);
 
   const activePart =
     project.constructionMode === "part-based"
@@ -191,7 +203,46 @@ export function WorkspaceView({
     [syncState.canonicalDocument],
   );
 
-  const sceneAssembly = useMemo(() => buildSceneAssembly(project), [project]);
+  const {
+    constructionMode,
+    continuousPattern,
+    parts: projectParts,
+    appearance: {
+      defaultColor: projectDefaultColor,
+      safetyEyes: projectSafetyEyes,
+      stitchMarker: projectStitchMarker,
+      stuffingMode: projectStuffingMode,
+    },
+  } = project;
+
+  const sceneAssembly = useMemo(
+    () =>
+      buildSceneAssembly({
+        id: "",
+        name: "",
+        constructionMode,
+        continuousPattern,
+        parts: projectParts,
+        appearance: {
+          defaultColor: projectDefaultColor,
+          safetyEyes: projectSafetyEyes,
+          stitchMarker: projectStitchMarker,
+          stuffingMode: projectStuffingMode,
+        },
+        schemaVersion: 1,
+        createdAt: "",
+        updatedAt: "",
+      }),
+    [
+      constructionMode,
+      continuousPattern,
+      projectParts,
+      projectDefaultColor,
+      projectSafetyEyes,
+      projectStitchMarker,
+      projectStuffingMode,
+    ],
+  );
 
   const activeScenePart = useMemo(() => {
     if (project.constructionMode === "continuous") {
@@ -213,6 +264,77 @@ export function WorkspaceView({
     () => (activeScenePart ? suggestDefaultEyeRound(activeScenePart.geometry) : 1),
     [activeScenePart],
   );
+
+  const measurementConfig = project.appearance.measurement ?? DEFAULT_MEASUREMENT_CONFIG;
+
+  const visibleRenderableParts = useMemo(
+    () =>
+      sceneAssembly.parts.filter(
+        (part) =>
+          part.visible &&
+          (part.geometry.status === "ready" || part.geometry.status === "partial") &&
+          part.geometry.rings.length > 0,
+      ),
+    [sceneAssembly.parts],
+  );
+
+  const singleMeasuredPart = useMemo(() => {
+    if (project.constructionMode === "continuous") {
+      return visibleRenderableParts[0] ?? null;
+    }
+    if (measurementConfig.scope === "active-part" && activeScenePart) {
+      return visibleRenderableParts.find((part) => part.id === activeScenePart.id) ?? null;
+    }
+    if (visibleRenderableParts.length === 1) {
+      return visibleRenderableParts[0];
+    }
+    return null;
+  }, [activeScenePart, measurementConfig.scope, project.constructionMode, visibleRenderableParts]);
+
+  const availableMeasureRounds = useMemo(() => {
+    if (!singleMeasuredPart) {
+      return [];
+    }
+    const visibleRings =
+      visibleRoundsLimit !== null
+        ? singleMeasuredPart.geometry.rings.slice(0, Math.max(0, visibleRoundsLimit))
+        : singleMeasuredPart.geometry.rings;
+    const isChain = singleMeasuredPart.geometry.shapeClassification === "chain";
+    const rings = isChain ? visibleRings : visibleRings.filter((ring) => !ring.isChainOnly);
+    return rings.map((ring) => ring.roundNumber);
+  }, [singleMeasuredPart, visibleRoundsLimit]);
+
+  // Reset rentang round saat target part atau jumlah round berubah
+  useEffect(() => {
+    setMeasureFromRound(null);
+    setMeasureToRound(null);
+  }, [targetKey, singleMeasuredPart?.id, availableMeasureRounds.length]);
+
+  const sceneMeasurement = useMemo(
+    () =>
+      computeSceneMeasurement(sceneAssembly, {
+        config: measurementConfig,
+        activePartId: activePart?.id ?? null,
+        maxVisibleRounds: visibleRoundsLimit ?? undefined,
+        fromRound: measureFromRound ?? undefined,
+        toRound: measureToRound ?? undefined,
+      }),
+    [
+      activePart?.id,
+      measureFromRound,
+      measureToRound,
+      measurementConfig,
+      sceneAssembly,
+      visibleRoundsLimit,
+    ],
+  );
+
+  const handleToggleRuler = useCallback(() => {
+    onUpdateMeasurement({
+      ...measurementConfig,
+      showRuler: !measurementConfig.showRuler,
+    });
+  }, [measurementConfig, onUpdateMeasurement]);
 
   const roundMetricsMap = useMemo(() => {
     const map = new Map<string, RoundValidationMetrics>();
@@ -594,6 +716,27 @@ export function WorkspaceView({
             </section>
           )}
 
+          {/* Panel Alat Ukur Tinggi Asli & Kalibrasi Benang (Size & Height Ruler) */}
+          <section
+            aria-label="Size and height ruler controls"
+            className="rounded-xl border border-stone-200 bg-white p-3.5 shadow-2xs"
+          >
+            <SizeRulerControls
+              config={measurementConfig}
+              measurement={sceneMeasurement}
+              isPartBased={project.constructionMode === "part-based"}
+              canSelectRoundRange={singleMeasuredPart !== null}
+              availableRounds={availableMeasureRounds}
+              fromRound={measureFromRound}
+              toRound={measureToRound}
+              onChangeConfig={onUpdateMeasurement}
+              onChangeRoundRange={(nextFrom, nextTo) => {
+                setMeasureFromRound(nextFrom);
+                setMeasureToRound(nextTo);
+              }}
+            />
+          </section>
+
           {/* Panel Transform Part untuk perakitan multi-part (FR-09 / T-09) */}
           {activePart && (
             <section
@@ -682,6 +825,11 @@ export function WorkspaceView({
             isDraftInvalid={syncState.syncStatus === "invalid"}
             stuffingMode={project.appearance.stuffingMode ?? "auto"}
             onChangeStuffingMode={onUpdateStuffingMode}
+            measurement={sceneMeasurement}
+            showRuler={measurementConfig.showRuler}
+            onToggleRuler={handleToggleRuler}
+            visibleRoundsLimit={visibleRoundsLimit}
+            onChangeVisibleRoundsLimit={setVisibleRoundsLimit}
             onSelectPart={(partId) => {
               flushTextDraft();
               onSelectPart(partId);

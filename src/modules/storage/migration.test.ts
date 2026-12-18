@@ -18,6 +18,51 @@ describe("migrateProjectRecord", () => {
     expect(migrated.parts).toHaveLength(1);
   });
 
+  it("preserves valid measurement configuration and clamps out-of-range values safely", () => {
+    const base = createProject({
+      name: "Chick",
+      constructionMode: "continuous",
+    });
+
+    const migratedValid = migrateProjectRecord({
+      ...base,
+      appearance: {
+        ...base.appearance,
+        measurement: {
+          showRuler: true,
+          unit: "mm",
+          scHeightMm: 3.6,
+          scope: "active-part",
+        },
+      },
+    });
+    expect(migratedValid.appearance.measurement).toEqual({
+      showRuler: true,
+      unit: "mm",
+      scHeightMm: 3.6,
+      scope: "active-part",
+    });
+
+    const migratedClamped = migrateProjectRecord({
+      ...base,
+      appearance: {
+        ...base.appearance,
+        measurement: {
+          showRuler: "yes",
+          unit: "yards",
+          scHeightMm: 999,
+          scope: "invalid",
+        },
+      },
+    });
+    expect(migratedClamped.appearance.measurement).toEqual({
+      showRuler: false,
+      unit: "cm",
+      scHeightMm: 25,
+      scope: "assembly",
+    });
+  });
+
   it("migrates a legacy schemaVersion 0 record with missing optional defaults", () => {
     const legacyRecord = {
       id: "proj_legacy",

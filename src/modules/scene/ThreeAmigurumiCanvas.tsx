@@ -22,6 +22,7 @@ import {
   interpolateRingOvalScale,
   sliceLathePointsByRounds,
   type CrossSectionRing,
+  type HeightRulerOverlayData,
   type SafetyEyePlacement,
   type ScenePartRenderItem,
   type StitchMarkerOverlayData,
@@ -36,6 +37,7 @@ interface ThreeAmigurumiCanvasProps {
   activePartId: string | null;
   renderMode: RenderStyleMode;
   maxVisibleRounds?: number;
+  rulerOverlay?: HeightRulerOverlayData | null;
   resetCameraSignal: number;
   onSelectPart?: (partId: string) => void;
 }
@@ -790,6 +792,77 @@ function AmigurumiPartMesh({
   );
 }
 
+/**
+ * Penggaris tinggi 3D vertikal (architectural caliper) di sisi kanan model amigurumi:
+ * - Batang vertikal utama membentang tepat dari `minY` hingga `maxY` model/rentang round.
+ * - Garis bantu horizontal tipis di puncak & dasar mengarah ke sumbu tengah model.
+ * - Garis skala (ticks) mayor & minor terkalibrasi terhadap satuan fisik asli (cm / mm / in).
+ */
+function HeightRuler3D({ overlay }: { overlay: HeightRulerOverlayData }) {
+  const spanY = Math.max(0.01, overlay.maxY - overlay.minY);
+  const midY = (overlay.minY + overlay.maxY) / 2;
+  const guideEndX = overlay.rulerX + 0.06;
+  const guideLen = Math.max(0.05, guideEndX - overlay.guideStartX);
+  const guideMidX = (overlay.guideStartX + guideEndX) / 2;
+  const arrowHeight = Math.min(0.075, spanY * 0.22);
+
+  return (
+    <group name="amigurumi-height-ruler">
+      {/* Batang penggaris vertikal utama */}
+      <mesh position={[overlay.rulerX, midY, overlay.rulerZ]}>
+        <cylinderGeometry args={[0.011, 0.011, spanY, 10]} />
+        <meshStandardMaterial color="#b45309" roughness={0.35} metalness={0.15} />
+      </mesh>
+
+      {/* Ujung panah batas atas & batas bawah */}
+      {arrowHeight >= 0.02 && (
+        <>
+          <mesh position={[overlay.rulerX, overlay.maxY - arrowHeight / 2, overlay.rulerZ]}>
+            <coneGeometry args={[0.026, arrowHeight, 12]} />
+            <meshStandardMaterial color="#92400e" roughness={0.3} metalness={0.15} />
+          </mesh>
+          <mesh
+            position={[overlay.rulerX, overlay.minY + arrowHeight / 2, overlay.rulerZ]}
+            rotation={[Math.PI, 0, 0]}
+          >
+            <coneGeometry args={[0.026, arrowHeight, 12]} />
+            <meshStandardMaterial color="#92400e" roughness={0.3} metalness={0.15} />
+          </mesh>
+        </>
+      )}
+
+      {/* Garis bantu horizontal batas bawah & atas dari sumbu model menuju penggaris */}
+      <mesh position={[guideMidX, overlay.minY, overlay.rulerZ]}>
+        <boxGeometry args={[guideLen, 0.008, 0.008]} />
+        <meshStandardMaterial color="#d97706" transparent opacity={0.78} roughness={0.4} />
+      </mesh>
+      <mesh position={[guideMidX, overlay.maxY, overlay.rulerZ]}>
+        <boxGeometry args={[guideLen, 0.008, 0.008]} />
+        <meshStandardMaterial color="#d97706" transparent opacity={0.78} roughness={0.4} />
+      </mesh>
+
+      {/* Garis skala (tick marks) terkalibrasi cm / in sepanjang batang penggaris */}
+      {overlay.ticks.map((tick, idx) => {
+        const tickWidth = tick.isMajor ? 0.09 : 0.048;
+        const tickThickness = tick.isMajor ? 0.012 : 0.008;
+        return (
+          <mesh
+            key={`ruler-tick-${idx}`}
+            position={[overlay.rulerX + tickWidth / 2, tick.y, overlay.rulerZ]}
+          >
+            <boxGeometry args={[tickWidth, tickThickness, tickThickness]} />
+            <meshStandardMaterial
+              color={tick.isMajor ? "#78350f" : "#d97706"}
+              roughness={0.35}
+              metalness={0.1}
+            />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
 /** Kontrol kamera Orbit (putar, pan, zoom) + reset kamera dari floating HUD. */
 function CameraRig({ resetCameraSignal }: { resetCameraSignal: number }) {
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
@@ -817,6 +890,7 @@ export function ThreeAmigurumiCanvas({
   activePartId,
   renderMode,
   maxVisibleRounds,
+  rulerOverlay,
   resetCameraSignal,
   onSelectPart,
 }: ThreeAmigurumiCanvasProps) {
@@ -869,6 +943,9 @@ export function ThreeAmigurumiCanvas({
             onSelect={onSelectPart}
           />
         ))}
+
+        {/* Penggaris tinggi 3D terkalibrasi (cm / mm / in) saat mode Ruler aktif */}
+        {rulerOverlay && <HeightRuler3D overlay={rulerOverlay} />}
 
         {/* Bayangan kontak lembut di lantai studio */}
         <ContactShadows

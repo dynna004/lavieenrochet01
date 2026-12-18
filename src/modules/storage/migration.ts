@@ -15,7 +15,11 @@ import {
 import { createEmptyPatternDocument, type PatternDocument } from "../pattern-domain";
 import {
   CURRENT_SCHEMA_VERSION,
+  DEFAULT_MEASUREMENT_CONFIG,
   type ConstructionMode,
+  type MeasurementConfig,
+  type MeasurementScope,
+  type MeasurementUnit,
   type Project,
   type StuffingMode,
 } from "../projects";
@@ -42,6 +46,35 @@ function validateStuffingMode(value: unknown): StuffingMode | undefined {
     return value;
   }
   return undefined;
+}
+
+/** Memvalidasi konfigurasi alat ukur tinggi & kalibrasi benang dari penyimpanan lokal secara aman. */
+function validateMeasurementConfig(value: unknown): MeasurementConfig | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  const showRuler =
+    typeof value.showRuler === "boolean" ? value.showRuler : DEFAULT_MEASUREMENT_CONFIG.showRuler;
+  const unit: MeasurementUnit =
+    value.unit === "cm" || value.unit === "mm" || value.unit === "in"
+      ? value.unit
+      : DEFAULT_MEASUREMENT_CONFIG.unit;
+  const scHeightMm =
+    typeof value.scHeightMm === "number" && Number.isFinite(value.scHeightMm)
+      ? Math.min(25, Math.max(1, Number(value.scHeightMm.toFixed(4))))
+      : DEFAULT_MEASUREMENT_CONFIG.scHeightMm;
+  const scope: MeasurementScope =
+    value.scope === "assembly" || value.scope === "active-part"
+      ? value.scope
+      : DEFAULT_MEASUREMENT_CONFIG.scope;
+
+  return {
+    showRuler,
+    unit,
+    scHeightMm,
+    scope,
+  };
 }
 
 /** Memvalidasi konfigurasi opsional Safety Eyes dari penyimpanan lokal secara aman. */
@@ -311,6 +344,9 @@ export function migrateProjectRecord(raw: unknown): Project {
   const projectStuffingMode = appearanceRecord
     ? validateStuffingMode(appearanceRecord.stuffingMode)
     : undefined;
+  const projectMeasurement = appearanceRecord
+    ? validateMeasurementConfig(appearanceRecord.measurement)
+    : undefined;
 
   const fallbackIso = new Date().toISOString();
   const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : fallbackIso;
@@ -331,6 +367,7 @@ export function migrateProjectRecord(raw: unknown): Project {
       ...(projectSafetyEyes ? { safetyEyes: projectSafetyEyes } : {}),
       ...(projectStitchMarker ? { stitchMarker: projectStitchMarker } : {}),
       ...(projectStuffingMode ? { stuffingMode: projectStuffingMode } : {}),
+      ...(projectMeasurement ? { measurement: projectMeasurement } : {}),
     },
     schemaVersion: CURRENT_SCHEMA_VERSION,
     createdAt,
