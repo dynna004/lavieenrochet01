@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 
 interface ValidatedNumberInputProps {
   id: string;
@@ -7,6 +7,13 @@ interface ValidatedNumberInputProps {
   min: number;
   max: number;
   onValidChange: (nextValue: number) => void;
+  /**
+   * `"immediate"` (default): langsung panggil `onValidChange` setiap angka valid diketik.
+   * `"blur-or-enter"`: panggil `onValidChange` saat tekan Enter atau keluar fokus (cocok untuk
+   * urutan Round/Row agar pengetikan angka 2 digit seperti `12` tidak melompat di tengah ketikan).
+   */
+  commitMode?: "immediate" | "blur-or-enter";
+  title?: string;
   className?: string;
 }
 
@@ -17,6 +24,8 @@ export function ValidatedNumberInput({
   min,
   max,
   onValidChange,
+  commitMode = "immediate",
+  title,
   className = "w-14",
 }: ValidatedNumberInputProps) {
   const [rawText, setRawText] = useState(String(value));
@@ -27,22 +36,54 @@ export function ValidatedNumberInput({
     setError(null);
   }, [value]);
 
-  const handleChange = (nextRaw: string) => {
-    setRawText(nextRaw);
-
-    if (!/^\d+$/.test(nextRaw.trim())) {
+  const parseValid = (candidate: string): number | null => {
+    if (!/^\d+$/.test(candidate.trim())) {
       setError(`Enter an integer (${min}–${max})`);
-      return;
+      return null;
     }
 
-    const parsed = Number.parseInt(nextRaw.trim(), 10);
+    const parsed = Number.parseInt(candidate.trim(), 10);
     if (parsed < min || parsed > max) {
       setError(`Must be ${min}–${max}`);
-      return;
+      return null;
     }
 
     setError(null);
-    onValidChange(parsed);
+    return parsed;
+  };
+
+  const handleChange = (nextRaw: string) => {
+    setRawText(nextRaw);
+    const parsed = parseValid(nextRaw);
+    if (parsed !== null && commitMode === "immediate") {
+      onValidChange(parsed);
+    }
+  };
+
+  const commitIfValid = () => {
+    if (commitMode !== "blur-or-enter") {
+      return;
+    }
+    const parsed = parseValid(rawText);
+    if (parsed !== null && parsed !== value) {
+      onValidChange(parsed);
+    }
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (commitMode !== "blur-or-enter") {
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commitIfValid();
+      event.currentTarget.blur();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setRawText(String(value));
+      setError(null);
+      event.currentTarget.blur();
+    }
   };
 
   return (
@@ -53,8 +94,11 @@ export function ValidatedNumberInput({
         inputMode="numeric"
         aria-label={ariaLabel}
         aria-invalid={error !== null}
+        title={title}
         value={rawText}
         onChange={(event) => handleChange(event.target.value)}
+        onBlur={commitIfValid}
+        onKeyDown={handleKeyDown}
         className={`rounded border px-1.5 py-0.5 text-center text-xs font-medium ${
           error
             ? "border-red-500 bg-red-50 text-red-900"

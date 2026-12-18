@@ -39,32 +39,69 @@ export function createInlineBlock(preset: InlineBlockPreset): PatternNode {
 }
 
 /**
- * Menambahkan Round atau Row baru di bagian bawah dokumen dengan nomor otomatis
- * (mengambil nomor terbesar yang sudah ada + 1).
+ * Menomori ulang seluruh `Round` secara berurutan (`1, 2, 3, ...`) dan seluruh `Row`
+ * secara berurutan (`1, 2, 3, ...`) mengikuti urutan aktualnya di dalam `instructions`.
+ */
+function renumberTopLevelContainers(instructions: PatternNode[]): PatternNode[] {
+  let roundCounter = 0;
+  let rowCounter = 0;
+  let changed = false;
+
+  const next = instructions.map((node) => {
+    if (node.type === "round") {
+      roundCounter += 1;
+      if (node.number !== roundCounter) {
+        changed = true;
+        return { ...node, number: roundCounter };
+      }
+      return node;
+    }
+    if (node.type === "row") {
+      rowCounter += 1;
+      if (node.number !== rowCounter) {
+        changed = true;
+        return { ...node, number: rowCounter };
+      }
+      return node;
+    }
+    return node;
+  });
+
+  return changed ? next : instructions;
+}
+
+/** Menomori ulang urutan seluruh Round dan Row di dalam dokumen secara berurutan dari 1. */
+export function renumberDocumentContainers(document: PatternDocument): PatternDocument {
+  const renumbered = renumberTopLevelContainers(document.instructions);
+  if (renumbered === document.instructions) {
+    return document;
+  }
+  return {
+    ...document,
+    instructions: renumbered,
+  };
+}
+
+/**
+ * Menambahkan Round atau Row baru di bagian bawah dokumen dengan nomor urut otomatis.
  */
 export function addRoundOrRow(
   document: PatternDocument,
   containerType: "round" | "row",
 ): { document: PatternDocument; createdId: string } {
-  const existingNumbers = document.instructions
-    .filter(
-      (node): node is Extract<PatternNode, { type: "round" | "row" }> =>
-        node.type === containerType,
-    )
-    .map((node) => node.number);
-  const nextNumber = existingNumbers.length > 0 ? Math.max(...existingNumbers) + 1 : 1;
+  const existingCount = document.instructions.filter((node) => node.type === containerType).length;
 
   const createdNode: PatternNode = {
     id: createId("node"),
     type: containerType,
-    number: nextNumber,
+    number: existingCount + 1,
     children: [],
   };
 
   return {
     document: {
       ...document,
-      instructions: [...document.instructions, createdNode],
+      instructions: renumberTopLevelContainers([...document.instructions, createdNode]),
     },
     createdId: createdNode.id,
   };
@@ -90,7 +127,8 @@ function cloneChildrenWithFreshIds(nodes: PatternNode[]): PatternNode[] {
 
 /**
  * Menduplikasi 1 Round atau Row (beserta seluruh isi blok, declaredCount, dan warnanya)
- * tepat di bawah aslinya, dengan nomor otomatis berikutnya.
+ * tepat di bawah aslinya, lalu menomori ulang urutan Round/Row otomatis (hasil duplikat
+ * menjadi `x + 1`, dan yang sebelumnya `x + 1` bergeser menjadi `x + 2`, dst.).
  */
 export function duplicateRoundOrRow(
   document: PatternDocument,
@@ -106,17 +144,10 @@ export function duplicateRoundOrRow(
     return null;
   }
 
-  const existingNumbers = document.instructions
-    .filter(
-      (node): node is Extract<PatternNode, { type: "round" | "row" }> => node.type === source.type,
-    )
-    .map((node) => node.number);
-  const nextNumber = existingNumbers.length > 0 ? Math.max(...existingNumbers) + 1 : 1;
-
   const createdNode: PatternNode = {
     ...source,
     id: createId("node"),
-    number: nextNumber,
+    number: source.number + 1,
     children: cloneChildrenWithFreshIds(source.children),
   };
 
@@ -126,7 +157,7 @@ export function duplicateRoundOrRow(
   return {
     document: {
       ...document,
-      instructions: nextInstructions,
+      instructions: renumberTopLevelContainers(nextInstructions),
     },
     createdId: createdNode.id,
   };
@@ -206,9 +237,14 @@ export function updateNodeById(
 }
 
 export function removeNodeById(document: PatternDocument, nodeId: string): PatternDocument {
+  const removesTopLevelContainer = document.instructions.some(
+    (node) => node.id === nodeId && (node.type === "round" || node.type === "row"),
+  );
+  const filtered = filterNodesRecursive(document.instructions, nodeId);
+
   return {
     ...document,
-    instructions: filterNodesRecursive(document.instructions, nodeId),
+    instructions: removesTopLevelContainer ? renumberTopLevelContainers(filtered) : filtered,
   };
 }
 
@@ -234,9 +270,68 @@ export function reorderTopLevelNodes(
   activeId: string,
   overId: string,
 ): PatternDocument {
+  const reordered = reorderListByIds(document.instructions, activeId, overId);
+  if (reordered === document.instructions) {
+    return document;
+  }
+
   return {
     ...document,
-    instructions: reorderListByIds(document.instructions, activeId, overId),
+    instructions: renumberTopLevelContainers(reordered),
+  };
+}
+
+/**
+ * Memindahkan 1 Round atau Row ke posisi urutan target (1-based di antara tipe yang sama)
+ * ketika pengguna mengganti angka urutan langsung pada kartu Puzzle, lalu menomori ulang
+ * seluruh Round/Row secara berurutan (`1, 2, 3, ...`).
+ */
+export function moveContainerToPosition(
+  document: PatternDocument,
+  nodeId: string,
+  targetPosition: number,
+): PatternDocument {
+  const currentIndex = document.instructions.findIndex((item) => item.id === nodeId);
+  if (currentIndex === -1) {
+    return document;
+  }
+
+  const targetNode = document.instructions[currentIndex];
+  if (targetNode.type !== "round" && targetNode.type !== "row") {
+    return document;
+  }
+
+  const containerType = targetNode.type;
+  const totalSameType = document.instructions.filter((item) => item.type === containerType).length;
+  if (totalSameType <= 1) {
+    return renumberDocumentContainers(document);
+  }
+
+  const clampedSlot = Math.max(1, Math.min(Math.trunc(targetPosition), totalSameType)) - 1;
+
+  const remaining = [...document.instructions];
+  const [moved] = remaining.splice(currentIndex, 1);
+
+  const remainingSameTypeIndices: number[] = [];
+  for (let i = 0; i < remaining.length; i += 1) {
+    if (remaining[i].type === containerType) {
+      remainingSameTypeIndices.push(i);
+    }
+  }
+
+  const insertAt =
+    clampedSlot < remainingSameTypeIndices.length
+      ? remainingSameTypeIndices[clampedSlot]
+      : remainingSameTypeIndices.length > 0
+        ? remainingSameTypeIndices[remainingSameTypeIndices.length - 1] + 1
+        : remaining.length;
+
+  remaining.splice(insertAt, 0, moved);
+  const renumbered = renumberTopLevelContainers(remaining);
+
+  return {
+    ...document,
+    instructions: renumbered,
   };
 }
 
@@ -281,9 +376,13 @@ export function moveNodeByDirection(
   };
 
   if (containerId === null) {
+    const moved = moveInList(document.instructions);
+    if (moved === document.instructions) {
+      return document;
+    }
     return {
       ...document,
-      instructions: moveInList(document.instructions),
+      instructions: renumberTopLevelContainers(moved),
     };
   }
 

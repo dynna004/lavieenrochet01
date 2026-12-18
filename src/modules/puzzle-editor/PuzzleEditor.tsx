@@ -26,6 +26,7 @@ import {
   addRoundOrRow,
   createInlineBlock,
   duplicateRoundOrRow,
+  moveContainerToPosition,
   moveNodeByDirection,
   removeNodeById,
   reorderContainerChildren,
@@ -130,7 +131,7 @@ function SortableBlockItem({
 }: SortableBlockProps) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: node.id });
   const sensors = useSensors(
-    useSensor(PointerSensor),
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
@@ -181,7 +182,7 @@ function SortableBlockItem({
             aria-label={`Drag ${node.type} block`}
             {...attributes}
             {...listeners}
-            className="cursor-grab rounded border border-stone-300 bg-white px-1.5 py-0.5 text-[11px] text-stone-500 hover:bg-stone-100 active:cursor-grabbing"
+            className="touch-none cursor-grab rounded border border-stone-300 bg-white px-1.5 py-0.5 text-[11px] text-stone-500 hover:bg-stone-100 active:cursor-grabbing"
           >
             ⋮⋮
           </button>
@@ -469,7 +470,9 @@ interface SortableRoundCardProps {
   isRecentlyAdded?: boolean;
   index: number;
   totalTopLevel: number;
+  totalSameType: number;
   onUpdateNode: (nodeId: string, updater: (node: PatternNode) => PatternNode) => void;
+  onMoveContainerToPosition: (nodeId: string, targetPosition: number) => void;
   onDuplicateNode: (nodeId: string) => void;
   onRemoveNode: (nodeId: string) => void;
   onMoveTopLevel: (nodeId: string, direction: "up" | "down") => void;
@@ -484,7 +487,9 @@ function SortableRoundCard({
   isRecentlyAdded = false,
   index,
   totalTopLevel,
+  totalSameType,
   onUpdateNode,
+  onMoveContainerToPosition,
   onDuplicateNode,
   onRemoveNode,
   onMoveTopLevel,
@@ -492,12 +497,19 @@ function SortableRoundCard({
   onAddChild,
   onReorderChildren,
 }: SortableRoundCardProps) {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: node.id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: node.id,
+  });
   const cardElementRef = useRef<HTMLElement | null>(null);
   const [declaredInput, setDeclaredInput] = useState(
     node.declaredCount !== undefined ? String(node.declaredCount) : "",
   );
   const [declaredError, setDeclaredError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDeclaredInput(node.declaredCount !== undefined ? String(node.declaredCount) : "");
+    setDeclaredError(null);
+  }, [node.declaredCount]);
 
   // Otomatis scroll ke kartu Round/Row yang baru saja dibuat agar langsung terlihat di layar
   useEffect(() => {
@@ -511,7 +523,7 @@ function SortableRoundCard({
   }, [isRecentlyAdded]);
 
   const sensors = useSensors(
-    useSensor(PointerSensor),
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
@@ -572,7 +584,11 @@ function SortableRoundCard({
       style={style}
       aria-label={`${label} ${node.number}`}
       className={`rounded-xl border bg-white p-4 shadow-2xs transition ${
-        isRecentlyAdded ? "border-amber-500 ring-2 ring-amber-300/70" : "border-stone-200"
+        isDragging
+          ? "relative z-20 border-amber-500 opacity-95 shadow-md"
+          : isRecentlyAdded
+            ? "border-amber-500 ring-2 ring-amber-300/70"
+            : "border-stone-200"
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
@@ -582,7 +598,7 @@ function SortableRoundCard({
             aria-label={`Drag ${label} ${node.number}`}
             {...attributes}
             {...listeners}
-            className="cursor-grab rounded border border-stone-300 bg-stone-50 px-1.5 py-0.5 text-xs text-stone-500 hover:bg-stone-100 active:cursor-grabbing"
+            className="touch-none cursor-grab rounded border border-stone-300 bg-stone-50 px-1.5 py-0.5 text-xs text-stone-500 hover:bg-stone-100 active:cursor-grabbing"
           >
             ⋮⋮
           </button>
@@ -590,16 +606,12 @@ function SortableRoundCard({
           <ValidatedNumberInput
             id={`round-num-${node.id}`}
             ariaLabel={`${label} number`}
+            title={`Ubah angka lalu tekan Enter untuk memindahkan urutan ${label} secara otomatis`}
             value={node.number}
             min={1}
-            max={999}
-            onValidChange={(number) =>
-              onUpdateNode(node.id, (current) =>
-                current.type === "round" || current.type === "row"
-                  ? { ...current, number }
-                  : current,
-              )
-            }
+            max={Math.max(totalSameType, node.number)}
+            commitMode="blur-or-enter"
+            onValidChange={(targetPosition) => onMoveContainerToPosition(node.id, targetPosition)}
           />
           <label htmlFor={`declared-${node.id}`} className="ml-2 text-xs text-stone-600">
             Declared count:
@@ -821,9 +833,12 @@ function SortableRoundCard({
 export function PuzzleEditor({ document, syncStatus, roundMetrics, onChange }: PuzzleEditorProps) {
   const [lastAddedId, setLastAddedId] = useState<string | null>(null);
   const sensors = useSensors(
-    useSensor(PointerSensor),
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+
+  const totalRoundCount = document.instructions.filter((item) => item.type === "round").length;
+  const totalRowCount = document.instructions.filter((item) => item.type === "row").length;
 
   const handleAddContainer = (type: "round" | "row") => {
     const { document: nextDoc, createdId } = addRoundOrRow(document, type);
@@ -840,6 +855,14 @@ export function PuzzleEditor({ document, syncStatus, roundMetrics, onChange }: P
 
   const handleUpdateNode = (nodeId: string, updater: (node: PatternNode) => PatternNode) => {
     onChange(updateNodeById(document, nodeId, updater));
+  };
+
+  const handleMoveContainerToPosition = (nodeId: string, targetPosition: number) => {
+    const nextDoc = moveContainerToPosition(document, nodeId, targetPosition);
+    if (nextDoc !== document) {
+      setLastAddedId(nodeId);
+      onChange(nextDoc);
+    }
   };
 
   const handleRemoveNode = (nodeId: string) => {
@@ -932,7 +955,9 @@ export function PuzzleEditor({ document, syncStatus, roundMetrics, onChange }: P
                       isRecentlyAdded={node.id === lastAddedId}
                       index={index}
                       totalTopLevel={document.instructions.length}
+                      totalSameType={node.type === "round" ? totalRoundCount : totalRowCount}
                       onUpdateNode={handleUpdateNode}
+                      onMoveContainerToPosition={handleMoveContainerToPosition}
                       onDuplicateNode={handleDuplicateContainer}
                       onRemoveNode={handleRemoveNode}
                       onMoveTopLevel={handleMoveTopLevel}

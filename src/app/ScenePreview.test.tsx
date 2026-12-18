@@ -3,7 +3,10 @@
  */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { IDBFactory } from "fake-indexeddb";
-import { SceneErrorBoundary } from "../modules/scene";
+import { buildSceneAssembly, computeSceneMeasurement } from "../modules/geometry";
+import { parsePatternText } from "../modules/pattern-parser";
+import { createProject } from "../modules/projects";
+import { Fallback2DPreview, SceneErrorBoundary } from "../modules/scene";
 import { IndexedDbProjectRepository } from "../modules/storage";
 import { App } from "./App";
 
@@ -136,6 +139,61 @@ describe("3D Preview & Part Assembly (T-08, T-09)", () => {
 
       expect(screen.getByText("Editor stays alive")).toBeInTheDocument();
       expect(screen.getByRole("alert")).toHaveTextContent("Simulated WebGL context loss");
+      expect(screen.getByRole("alert")).toHaveTextContent("chrome://restart");
+    } finally {
+      consoleSpy.mockRestore();
+    }
+  });
+
+  it("renders the 2D SVG silhouette and height ruler fallback when WebGL2 context creation fails", () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    function BrokenWebGl(): never {
+      throw new Error("THREE.WebGLRenderer: Error creating WebGL context.");
+    }
+
+    const parsed = parsePatternText(
+      [
+        "Round 1: MR 6 SC",
+        "Round 2: 6 INC",
+        "Round 3: (SC, INC) x6",
+        "Round 4: 18 SC",
+        "Round 5: (SC, DEC) x6",
+        "Round 6: 6 DEC",
+      ].join("\n"),
+    );
+    if (!parsed.ok) {
+      throw new Error("Expected valid pattern");
+    }
+
+    const project = {
+      ...createProject({ name: "Fallback Chick", constructionMode: "continuous" }),
+      continuousPattern: parsed.document,
+    };
+    const assembly = buildSceneAssembly(project);
+    const measurement = computeSceneMeasurement(assembly);
+
+    try {
+      render(
+        <SceneErrorBoundary
+          fallbackContent={
+            <Fallback2DPreview
+              parts={assembly.parts}
+              activePartId={null}
+              measurement={measurement}
+              showRuler
+            />
+          }
+        >
+          <BrokenWebGl />
+        </SceneErrorBoundary>,
+      );
+
+      expect(screen.getByRole("alert")).toHaveTextContent("WebGL2 Unavailable");
+      expect(screen.getByLabelText("2D fallback silhouette preview")).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: "2D amigurumi profile preview" })).toBeInTheDocument();
+      expect(screen.getByLabelText("2D height ruler")).toBeInTheDocument();
+      expect(screen.getByText(new RegExp(measurement.formattedHeight))).toBeInTheDocument();
     } finally {
       consoleSpy.mockRestore();
     }

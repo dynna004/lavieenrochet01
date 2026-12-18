@@ -10,8 +10,8 @@
  * - Mendukung `maxVisibleRounds` (Round Growth Slider) untuk melihat model tumbuh per round.
  */
 import { ContactShadows, OrbitControls } from "@react-three/drei";
-import { Canvas } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useMemo, useRef, type ComponentRef } from "react";
+import { Canvas, useThree } from "@react-three/fiber";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import * as THREE from "three";
 import {
   computeSafetyEyePlacements,
@@ -87,16 +87,17 @@ function mergeSimpleGeometries(parts: THREE.BufferGeometry[]): THREE.BufferGeome
  * yang dipakai ulang untuk seluruh `InstancedMesh`.
  */
 function createCrochetVStitchGeometry(): THREE.BufferGeometry {
-  // Simpul V-stitch membulat lembut (tanpa ujung kapsul tajam) seperti benang empuk berisi dakron
-  const leftLeg = new THREE.CapsuleGeometry(0.052, 0.072, 6, 12);
+  // Simpul V-stitch membulat lembut dengan segmen efisien (3, 8) agar ~70% lebih ringan di GPU
+  // sambil tetap tampak empuk berkat smooth shading + bump map serat benang
+  const leftLeg = new THREE.CapsuleGeometry(0.052, 0.072, 3, 8);
   leftLeg.rotateZ(-0.26);
   leftLeg.translate(-0.032, -0.005, 0.004);
 
-  const rightLeg = new THREE.CapsuleGeometry(0.052, 0.072, 6, 12);
+  const rightLeg = new THREE.CapsuleGeometry(0.052, 0.072, 3, 8);
   rightLeg.rotateZ(0.26);
   rightLeg.translate(0.032, -0.005, 0.004);
 
-  const topLoop = new THREE.CapsuleGeometry(0.042, 0.076, 6, 12);
+  const topLoop = new THREE.CapsuleGeometry(0.042, 0.076, 3, 8);
   topLoop.rotateZ(Math.PI / 2);
   topLoop.translate(0, 0.056, -0.005);
 
@@ -112,7 +113,7 @@ function createCrochetVStitchGeometry(): THREE.BufferGeometry {
  * (front loop menonjol di luar) dan `FLO` (back loop tersisa di dalam).
  */
 function createExposedLoopRidgeGeometry(): THREE.BufferGeometry {
-  const ridge = new THREE.CapsuleGeometry(0.032, 0.115, 6, 12);
+  const ridge = new THREE.CapsuleGeometry(0.032, 0.115, 3, 8);
   ridge.rotateZ(Math.PI / 2);
   return ridge;
 }
@@ -739,13 +740,12 @@ function AmigurumiPartMesh({
         </mesh>
       )}
 
-      {/* Lapisan simpul V-stitch 3D instanced untuk tampilan rajutan realistis */}
+      {/* Lapisan simpul V-stitch 3D instanced (bayangan diproyeksikan oleh core mesh agar hemat GPU) */}
       {renderMode === "stitches" && stitchInstances.length > 0 && (
         <instancedMesh
           key={`${part.id}-${stitchInstances.length}`}
           ref={instancedRef}
           args={[sharedStitchGeometry, undefined, stitchInstances.length]}
-          castShadow
           receiveShadow
         >
           <meshStandardMaterial
@@ -766,7 +766,6 @@ function AmigurumiPartMesh({
           key={`${part.id}-loops-${exposedLoopInstances.length}`}
           ref={exposedLoopRef}
           args={[sharedExposedLoopGeometry, undefined, exposedLoopInstances.length]}
-          castShadow
           receiveShadow
         >
           <meshStandardMaterial
@@ -885,6 +884,82 @@ function CameraRig({ resetCameraSignal }: { resetCameraSignal: number }) {
   );
 }
 
+/**
+ * Factory WebGLRenderer yang lebih tahan terhadap driver laptop/GPU terbatas:
+ * mencoba konfigurasi standar (`powerPreference: "default"`, MSAA aktif), lalu fallback
+ * ke non-MSAA dan `low-power` dengan `failIfMajorPerformanceCaveat: false`.
+ */
+function createResilientWebGLRenderer(defaultProps: { canvas: unknown }): THREE.WebGLRenderer {
+  const canvas = defaultProps.canvas as HTMLCanvasElement;
+  const attempts: THREE.WebGLRendererParameters[] = [
+    {
+      canvas,
+      powerPreference: "default",
+      antialias: true,
+      alpha: true,
+      failIfMajorPerformanceCaveat: false,
+    },
+    {
+      canvas,
+      powerPreference: "default",
+      antialias: false,
+      alpha: true,
+      failIfMajorPerformanceCaveat: false,
+    },
+    {
+      canvas,
+      powerPreference: "low-power",
+      antialias: false,
+      alpha: false,
+      failIfMajorPerformanceCaveat: false,
+    },
+  ];
+
+  let lastError: unknown;
+  for (const params of attempts) {
+    try {
+      return new THREE.WebGLRenderer(params);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("THREE.WebGLRenderer: Error creating WebGL context.");
+}
+
+/** Memantau event `webglcontextlost` & `webglcontextrestored` agar kanvas dapat pulih otomatis. */
+function WebGLContextGuard({
+  onContextLostChange,
+}: {
+  onContextLostChange: (lost: boolean) => void;
+}) {
+  const gl = useThree((state) => state.gl);
+
+  useEffect(() => {
+    const domElement = gl.domElement;
+    if (!domElement) return;
+
+    const handleContextLost = (event: Event) => {
+      event.preventDefault();
+      onContextLostChange(true);
+    };
+    const handleContextRestored = () => {
+      onContextLostChange(false);
+    };
+
+    domElement.addEventListener("webglcontextlost", handleContextLost, false);
+    domElement.addEventListener("webglcontextrestored", handleContextRestored, false);
+    return () => {
+      domElement.removeEventListener("webglcontextlost", handleContextLost, false);
+      domElement.removeEventListener("webglcontextrestored", handleContextRestored, false);
+    };
+  }, [gl, onContextLostChange]);
+
+  return null;
+}
+
 export function ThreeAmigurumiCanvas({
   parts,
   activePartId,
@@ -894,6 +969,7 @@ export function ThreeAmigurumiCanvas({
   resetCameraSignal,
   onSelectPart,
 }: ThreeAmigurumiCanvasProps) {
+  const [isContextLost, setIsContextLost] = useState(false);
   const sharedStitchGeometry = useMemo(() => createCrochetVStitchGeometry(), []);
   const sharedExposedLoopGeometry = useMemo(() => createExposedLoopRidgeGeometry(), []);
   const yarnBumpTexture = useMemo(() => getProceduralYarnBumpTexture(), []);
@@ -914,9 +990,34 @@ export function ThreeAmigurumiCanvas({
         part.geometry.shapeClassification === "flat-sheet"),
   );
 
+  // Kunci bake ulang ContactShadows hanya saat bentuk/posisi/round berubah (bukan 60 FPS terus-terusan)
+  const shadowBakeKey = renderableParts
+    .map(
+      (part) =>
+        `${part.id}:${part.geometry.rings.length}:${part.geometry.height}:${part.transform.position.join(",")}:${part.transform.scale.join(",")}`,
+    )
+    .concat(String(maxVisibleRounds ?? "all"))
+    .join("|");
+
   return (
-    <div className="h-full min-h-[460px] w-full overflow-hidden rounded-xl border border-stone-200/80 bg-[radial-gradient(circle_at_50%_35%,#fbf8f3_0%,#ede5da_100%)]">
-      <Canvas shadows camera={{ position: [0, 1.35, 3.8], fov: 40 }} dpr={[1, 2]}>
+    <div className="relative h-full min-h-[460px] w-full overflow-hidden rounded-xl border border-stone-200/80 bg-[radial-gradient(circle_at_50%_35%,#fbf8f3_0%,#ede5da_100%)]">
+      {isContextLost && (
+        <div
+          role="status"
+          className="pointer-events-none absolute inset-x-3 bottom-14 z-20 flex justify-center"
+        >
+          <span className="rounded-lg border border-amber-300 bg-amber-50/95 px-3 py-1 text-[11px] font-medium text-amber-950 shadow-xs">
+            WebGL GPU context temporarily paused — attempting automatic recovery...
+          </span>
+        </div>
+      )}
+      <Canvas
+        shadows
+        camera={{ position: [0, 1.35, 3.8], fov: 40 }}
+        dpr={[1, 1.5]}
+        gl={createResilientWebGLRenderer}
+      >
+        <WebGLContextGuard onContextLostChange={setIsContextLost} />
         {/* Pencahayaan studio 3-titik hangat agar setiap simpul V-stitch menonjol lembut */}
         <hemisphereLight args={["#fffaf0", "#d6ccc2", 0.9]} />
         <directionalLight
@@ -924,8 +1025,8 @@ export function ThreeAmigurumiCanvas({
           intensity={1.15}
           color="#fff7ed"
           castShadow
-          shadow-mapSize-width={1024}
-          shadow-mapSize-height={1024}
+          shadow-mapSize-width={512}
+          shadow-mapSize-height={512}
         />
         <directionalLight position={[-4.5, 2.5, -4]} intensity={0.45} color="#e0f2fe" />
         <directionalLight position={[0, -3, 3]} intensity={0.25} color="#fde68a" />
@@ -947,13 +1048,16 @@ export function ThreeAmigurumiCanvas({
         {/* Penggaris tinggi 3D terkalibrasi (cm / mm / in) saat mode Ruler aktif */}
         {rulerOverlay && <HeightRuler3D overlay={rulerOverlay} />}
 
-        {/* Bayangan kontak lembut di lantai studio */}
+        {/* Bayangan kontak lembut di lantai studio — dibake 1x per perubahan bentuk agar hemat GPU */}
         <ContactShadows
+          key={shadowBakeKey}
           position={[0, -1.25, 0]}
           opacity={0.35}
           scale={7}
           blur={2.4}
           far={4}
+          frames={1}
+          resolution={256}
           color="#574a3e"
         />
         <gridHelper args={[9, 18, "#d6cfc7", "#e6dfd7"]} position={[0, -1.26, 0]} />

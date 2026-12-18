@@ -2,6 +2,7 @@ import Editor, { loader } from "@monaco-editor/react";
 import * as monaco from "monaco-editor/editor/editor.api";
 import { useEffect, useRef } from "react";
 import type { PatternDiagnostic } from "../pattern-domain";
+import { getNextRoundPrefix } from "./autoRoundEnter";
 import { CROCHET_LANGUAGE_ID, CROCHET_THEME_ID, registerCrochetLanguage } from "./crochetLanguage";
 
 // Configure Monaco to load from the local bundled package (no external CDN requests)
@@ -15,6 +16,14 @@ interface MonacoCrochetEditorProps {
 
 export function MonacoCrochetEditor({ value, diagnostics, onChange }: MonacoCrochetEditorProps) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+  const keyDownDisposableRef = useRef<monaco.IDisposable | null>(null);
+
+  useEffect(() => {
+    return () => {
+      keyDownDisposableRef.current?.dispose();
+      keyDownDisposableRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     const editorInstance = editorRef.current;
@@ -35,6 +44,57 @@ export function MonacoCrochetEditor({ value, diagnostics, onChange }: MonacoCroc
     monaco.editor.setModelMarkers(model, "crochet-parser", markers);
   }, [diagnostics]);
 
+  const handleMount = (editorInstance: monaco.editor.IStandaloneCodeEditor) => {
+    editorRef.current = editorInstance;
+    keyDownDisposableRef.current?.dispose();
+
+    // Otomatis sisipkan `Round X+1: ` (atau `Row X+1: ` / `R(X+1): `) saat menekan Enter,
+    // tetap dapat dihapus (Backspace), diedit bebas, atau dibatalkan via Ctrl+Z.
+    keyDownDisposableRef.current = editorInstance.onKeyDown((event) => {
+      if (
+        event.keyCode !== monaco.KeyCode.Enter ||
+        event.shiftKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey
+      ) {
+        return;
+      }
+
+      const selection = editorInstance.getSelection();
+      const model = editorInstance.getModel();
+      if (!selection || !model) {
+        return;
+      }
+
+      const lineBeforeCursor = model.getValueInRange({
+        startLineNumber: selection.startLineNumber,
+        startColumn: 1,
+        endLineNumber: selection.startLineNumber,
+        endColumn: selection.startColumn,
+      });
+
+      const nextPrefix = getNextRoundPrefix(lineBeforeCursor);
+      if (!nextPrefix) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+
+      const eol = model.getEOL();
+      editorInstance.pushUndoStop();
+      editorInstance.executeEdits("auto-round-enter", [
+        {
+          range: selection,
+          text: `${eol}${nextPrefix}`,
+          forceMoveMarkers: true,
+        },
+      ]);
+      editorInstance.pushUndoStop();
+    });
+  };
+
   return (
     <Editor
       height="320px"
@@ -42,9 +102,7 @@ export function MonacoCrochetEditor({ value, diagnostics, onChange }: MonacoCroc
       theme={CROCHET_THEME_ID}
       value={value}
       beforeMount={(monacoInstance) => registerCrochetLanguage(monacoInstance)}
-      onMount={(editorInstance) => {
-        editorRef.current = editorInstance;
-      }}
+      onMount={handleMount}
       onChange={(nextValue) => onChange(nextValue ?? "")}
       options={{
         minimap: { enabled: false },

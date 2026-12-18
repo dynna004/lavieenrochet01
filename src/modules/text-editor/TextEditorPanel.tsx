@@ -4,9 +4,10 @@
  * - Saat loading atau di lingkungan test jsdom: menampilkan textarea monospaced bernomor baris.
  * - Menampilkan badge status sinkronisasi dan daftar diagnostik (baris & kolom).
  */
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { PatternDiagnostic } from "../pattern-domain";
 import type { SyncStatus } from "../sync";
+import { computeAutoRoundEnter } from "./autoRoundEnter";
 
 const LazyMonacoCrochetEditor = lazy(async () => {
   const mod = await import("./MonacoCrochetEditor");
@@ -56,9 +57,43 @@ export function TextEditorPanel({
   usePlainTextarea,
 }: TextEditorPanelProps) {
   const [copied, setCopied] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const pendingCursorRef = useRef<number | null>(null);
   const badge = SYNC_STATUS_BADGE[syncStatus];
   const shouldUsePlain = usePlainTextarea ?? isJsdomEnvironment();
   const lineCount = Math.max(draftText.split(/\r?\n/).length, 1);
+
+  useLayoutEffect(() => {
+    const nextCursor = pendingCursorRef.current;
+    if (nextCursor !== null && textareaRef.current) {
+      textareaRef.current.setSelectionRange(nextCursor, nextCursor);
+      pendingCursorRef.current = null;
+    }
+  }, [draftText]);
+
+  const handleTextareaKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (
+      event.key !== "Enter" ||
+      event.shiftKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.metaKey ||
+      event.nativeEvent.isComposing
+    ) {
+      return;
+    }
+
+    const start = event.currentTarget.selectionStart ?? draftText.length;
+    const end = event.currentTarget.selectionEnd ?? start;
+    const result = computeAutoRoundEnter(draftText, start, end);
+    if (!result) {
+      return;
+    }
+
+    event.preventDefault();
+    pendingCursorRef.current = result.nextCursorOffset;
+    onChange(result.nextText);
+  };
 
   const handleCopyText = async () => {
     if (!draftText.trim()) return;
@@ -84,9 +119,11 @@ export function TextEditorPanel({
         ))}
       </div>
       <textarea
+        ref={textareaRef}
         aria-label="Crochet pattern text editor"
         value={draftText}
         onChange={(event) => onChange(event.target.value)}
+        onKeyDown={handleTextareaKeyDown}
         onBlur={onBlurFlush}
         spellCheck={false}
         rows={12}

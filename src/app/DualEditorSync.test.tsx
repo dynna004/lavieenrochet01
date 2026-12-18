@@ -232,4 +232,78 @@ describe("Dual-editor synchronization in Workspace (T-03, T-04, T-05)", () => {
 
     await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
   });
+
+  it("auto-inserts Round x+1 on Enter in Text Editor while allowing free editing and deletion", async () => {
+    await openFreshProject("auto-round-enter", "Quick Chick");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    const textarea = screen.getByLabelText("Crochet pattern text editor") as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, { target: { value: "Round 1: MR 6 SC" } });
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+    fireEvent.keyDown(textarea, { key: "Enter" });
+
+    expect(textarea.value).toBe("Round 1: MR 6 SC\nRound 2: ");
+
+    // User can continue typing stitches on Round 2 and press Enter again -> Round 3:
+    fireEvent.change(textarea, { target: { value: "Round 1: MR 6 SC\nRound 2: 6 INC" } });
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(textarea.value).toBe("Round 1: MR 6 SC\nRound 2: 6 INC\nRound 3: ");
+
+    // Pressing Enter on an empty "Round 3: " does NOT spam Round 4:
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(textarea.value).toBe("Round 1: MR 6 SC\nRound 2: 6 INC\nRound 3: ");
+
+    // User can freely delete or edit the auto-inserted "Round 3: "
+    fireEvent.change(textarea, { target: { value: "Round 1: MR 6 SC\nRound 2: 6 INC" } });
+    fireEvent.blur(textarea);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Puzzle Editor" }));
+    expect(screen.getByRole("region", { name: "Round 1" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Round 2" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Round 3" })).not.toBeInTheDocument();
+  });
+
+  it("automatically renumbers Puzzle rounds when duplicating, moving, or deleting rounds and syncs to Text Editor", async () => {
+    await openFreshProject("puzzle-auto-renumber", "Auto Numbered Bear");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    const textarea = screen.getByLabelText("Crochet pattern text editor") as HTMLTextAreaElement;
+    fireEvent.change(textarea, {
+      target: { value: "Round 1: MR 6 SC\nRound 2: 6 INC\nRound 3: (SC, INC) x6" },
+    });
+    fireEvent.blur(textarea);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Puzzle Editor" }));
+
+    // Duplicate Round 1 -> duplicate becomes Round 2, old Round 2 -> Round 3, old Round 3 -> Round 4
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate Round 1" }));
+    expect(screen.getByRole("region", { name: "Round 4" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    expect(
+      (screen.getByLabelText("Crochet pattern text editor") as HTMLTextAreaElement).value,
+    ).toBe("Round 1: MR 6 SC\nRound 2: MR 6 SC\nRound 3: 6 INC\nRound 4: (SC, INC) x6");
+
+    // Move Round 4 up -> becomes Round 3, old Round 3 becomes Round 4
+    fireEvent.click(screen.getByRole("tab", { name: "Puzzle Editor" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move Round 4 up" }));
+    // Delete Round 2 -> remaining rounds shift to 1, 2, 3
+    fireEvent.click(screen.getByRole("button", { name: "Delete Round 2" }));
+
+    // Edit Round 3 number box directly to "1" and press Enter -> moves to Round 1, shifts others to 2 and 3
+    const round3Region = screen.getByRole("region", { name: "Round 3" });
+    const round3NumberInput = within(round3Region).getByLabelText("Round number");
+    fireEvent.change(round3NumberInput, { target: { value: "1" } });
+    fireEvent.keyDown(round3NumberInput, { key: "Enter" });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    expect(
+      (screen.getByLabelText("Crochet pattern text editor") as HTMLTextAreaElement).value,
+    ).toBe("Round 1: 6 INC\nRound 2: MR 6 SC\nRound 3: (SC, INC) x6");
+
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+  });
 });

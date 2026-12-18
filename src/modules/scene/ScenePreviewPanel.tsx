@@ -9,6 +9,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { GeometryStatus, SceneAssemblyData, SceneMeasurementResult } from "../geometry";
 import type { AmigurumiPart } from "../parts";
 import type { StuffingMode } from "../projects";
+import { Fallback2DPreview } from "./Fallback2DPreview";
 import { SceneErrorBoundary } from "./SceneErrorBoundary";
 import type { RenderStyleMode } from "./ThreeAmigurumiCanvas";
 
@@ -279,7 +280,19 @@ export function ScenePreviewPanel({
           className="flex h-full min-h-[460px] flex-1 flex-col"
         >
           {shouldRenderWebGl ? (
-            <SceneErrorBoundary resetKey={resetKey}>
+            <SceneErrorBoundary
+              resetKey={resetKey}
+              fallbackContent={
+                <Fallback2DPreview
+                  parts={assembly.parts}
+                  activePartId={activePart?.id ?? null}
+                  maxVisibleRounds={visibleRoundsLimit ?? undefined}
+                  measurement={measurement}
+                  showRuler={showRuler}
+                  onSelectPart={onSelectPart}
+                />
+              }
+            >
               <Suspense
                 fallback={
                   <div className="flex h-full min-h-[460px] items-center justify-center rounded-xl border border-stone-200 bg-[#f5f1eb] text-xs text-stone-600">

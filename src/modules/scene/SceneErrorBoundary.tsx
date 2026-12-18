@@ -9,11 +9,17 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 interface SceneErrorBoundaryProps {
   children: ReactNode;
   resetKey?: string;
+  /** Konten pratinjau alternatif (mis. 2D SVG silhouette) jika WebGL gagal dibuat. */
+  fallbackContent?: ReactNode;
 }
 
 interface SceneErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
+}
+
+function isWebGlContextError(message: string): boolean {
+  return /webgl|context/i.test(message);
 }
 
 export class SceneErrorBoundary extends Component<
@@ -45,20 +51,37 @@ export class SceneErrorBoundary extends Component<
 
   render() {
     if (this.state.hasError) {
+      const webglError = isWebGlContextError(this.state.errorMessage);
       return (
         <div
           role="alert"
-          className="flex h-full min-h-[460px] flex-col items-center justify-center rounded-xl border border-red-200 bg-red-50 p-6 text-center"
+          className="flex h-full min-h-[460px] flex-col items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4 pt-14 text-center"
         >
-          <p className="text-xs font-semibold text-red-900">3D Preview Error</p>
-          <p className="mt-1 text-xs text-red-800">{this.state.errorMessage}</p>
-          <p className="mt-2 text-[11px] text-red-700">
-            Your pattern editor and saved project remain safe and usable.
-          </p>
+          <div className="max-w-md space-y-1">
+            <p className="text-xs font-semibold text-red-900">
+              {webglError ? "3D Preview Error (WebGL2 Unavailable)" : "3D Preview Error"}
+            </p>
+            <p className="text-xs text-red-800">{this.state.errorMessage}</p>
+            {webglError && (
+              <p className="text-[11px] leading-relaxed text-stone-700">
+                Browser GPU/WebGL2 sedang nonaktif atau perlu di-restart (buka{" "}
+                <code className="rounded bg-white px-1 py-0.5 font-mono text-[10px]">
+                  chrome://restart
+                </code>{" "}
+                / aktifkan Graphics Acceleration).
+              </p>
+            )}
+            <p className="text-[11px] text-stone-600">
+              Your pattern editor and saved project remain safe and usable.
+            </p>
+          </div>
+
+          {this.props.fallbackContent}
+
           <button
             type="button"
             onClick={() => this.setState({ hasError: false, errorMessage: "" })}
-            className="mt-3 rounded-md border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-800 hover:bg-red-100"
+            className="rounded-md border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-800 hover:bg-red-100"
           >
             Retry 3D Preview
           </button>
