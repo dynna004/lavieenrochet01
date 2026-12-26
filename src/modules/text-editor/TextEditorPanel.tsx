@@ -4,10 +4,23 @@
  * - Saat loading atau di lingkungan test jsdom: menampilkan textarea monospaced bernomor baris.
  * - Menampilkan badge status sinkronisasi dan daftar diagnostik (baris & kolom).
  */
-import { lazy, Suspense, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import type { PatternDiagnostic } from "../pattern-domain";
 import type { SyncStatus } from "../sync";
 import { computeAutoRoundEnter } from "./autoRoundEnter";
+import {
+  applyTotalsToPatternText,
+  computeLineStitchTotals,
+  hasMissingOrMismatchedTotals,
+} from "./lineStitchTotals";
 
 const LazyMonacoCrochetEditor = lazy(async () => {
   const mod = await import("./MonacoCrochetEditor");
@@ -62,6 +75,12 @@ export function TextEditorPanel({
   const badge = SYNC_STATUS_BADGE[syncStatus];
   const shouldUsePlain = usePlainTextarea ?? isJsdomEnvironment();
   const lineCount = Math.max(draftText.split(/\r?\n/).length, 1);
+  const lineTotals = useMemo(() => computeLineStitchTotals(draftText), [draftText]);
+  const lineTotalByNumber = useMemo(
+    () => new Map(lineTotals.map((item) => [item.lineNumber, item])),
+    [lineTotals],
+  );
+  const canApplyTotals = useMemo(() => hasMissingOrMismatchedTotals(lineTotals), [lineTotals]);
 
   useLayoutEffect(() => {
     const nextCursor = pendingCursorRef.current;
@@ -108,6 +127,13 @@ export function TextEditorPanel({
     }
   };
 
+  const handleApplyTotals = () => {
+    const nextText = applyTotalsToPatternText(draftText);
+    if (nextText !== draftText) {
+      onChange(nextText);
+    }
+  };
+
   const plainTextarea = (
     <div className="flex overflow-hidden rounded-lg border border-stone-300 bg-stone-50">
       <div
@@ -130,6 +156,30 @@ export function TextEditorPanel({
         placeholder={"Round 1: MR 6 SC (6)\nRound 2: INC x6 (12)\nRound 3: (SC, INC) x6 (18)"}
         className="min-h-[260px] w-full resize-y bg-transparent p-3 font-mono text-xs leading-5 text-stone-900 focus:outline-none"
       />
+      {lineTotals.length > 0 && (
+        <div
+          aria-label="Per-round stitch totals"
+          className="select-none border-l border-stone-200 bg-stone-100/80 px-2 py-3 text-right font-mono text-xs leading-5"
+        >
+          {Array.from({ length: lineCount }, (_, index) => {
+            const info = lineTotalByNumber.get(index + 1);
+            if (!info) {
+              return <div key={index + 1}>&nbsp;</div>;
+            }
+            const textClass =
+              info.status === "mismatch"
+                ? "font-semibold text-amber-700"
+                : "font-medium text-stone-500";
+            return (
+              <div key={index + 1} className={textClass}>
+                {info.status === "mismatch"
+                  ? `→ (${info.calculatedCount})`
+                  : `(${info.calculatedCount})`}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 
@@ -144,6 +194,15 @@ export function TextEditorPanel({
         </span>
 
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={!canApplyTotals}
+            onClick={handleApplyTotals}
+            title="Write calculated stitch totals (n) to each round in the text"
+            className="rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-stone-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Add Totals
+          </button>
           <button
             type="button"
             disabled={!draftText.trim()}
@@ -174,6 +233,7 @@ export function TextEditorPanel({
             <LazyMonacoCrochetEditor
               value={draftText}
               diagnostics={diagnostics}
+              lineTotals={lineTotals}
               onChange={onChange}
             />
           </Suspense>

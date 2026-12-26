@@ -306,4 +306,35 @@ describe("Dual-editor synchronization in Workspace (T-03, T-04, T-05)", () => {
 
     await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
   });
+
+  it("displays live per-round totals in Text Editor and writes (n) counts via Add Totals button", async () => {
+    await openFreshProject("text-editor-totals", "Totals Bunny");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    const textarea = screen.getByLabelText("Crochet pattern text editor") as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, {
+      target: { value: "Round 1: MR 6 SC\nRound 2: 6 INC\nRound 3: (SC, INC) x6 (15)" },
+    });
+
+    // Live per-round totals gutter displays calculated totals (and mismatch indicator) immediately
+    const totalsColumn = screen.getByLabelText("Per-round stitch totals");
+    expect(totalsColumn).toHaveTextContent("(6)");
+    expect(totalsColumn).toHaveTextContent("(12)");
+    expect(totalsColumn).toHaveTextContent("→ (18)");
+
+    // Clicking Add Totals writes (n) into each round in the editor text and fixes mismatched count
+    const addTotalsButton = screen.getByRole("button", { name: "Add Totals" });
+    expect(addTotalsButton).toBeEnabled();
+    fireEvent.click(addTotalsButton);
+
+    expect(textarea.value).toBe(
+      "Round 1: MR 6 SC (6)\nRound 2: 6 INC (12)\nRound 3: (SC, INC) x6 (18)",
+    );
+    expect(addTotalsButton).toBeDisabled();
+
+    fireEvent.blur(textarea);
+    expect(screen.getByText("Synced")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+  });
 });

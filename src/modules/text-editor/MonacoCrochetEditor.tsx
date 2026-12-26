@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import type { PatternDiagnostic } from "../pattern-domain";
 import { getNextRoundPrefix } from "./autoRoundEnter";
 import { CROCHET_LANGUAGE_ID, CROCHET_THEME_ID, registerCrochetLanguage } from "./crochetLanguage";
+import type { LineStitchTotal } from "./lineStitchTotals";
 
 // Configure Monaco to load from the local bundled package (no external CDN requests)
 loader.config({ monaco });
@@ -11,17 +12,56 @@ loader.config({ monaco });
 interface MonacoCrochetEditorProps {
   value: string;
   diagnostics: PatternDiagnostic[];
+  lineTotals?: LineStitchTotal[];
   onChange: (nextValue: string) => void;
 }
 
-export function MonacoCrochetEditor({ value, diagnostics, onChange }: MonacoCrochetEditorProps) {
+function buildTotalDecorations(
+  lineTotals: LineStitchTotal[],
+): monaco.editor.IModelDeltaDecoration[] {
+  const decorations: monaco.editor.IModelDeltaDecoration[] = [];
+  for (const item of lineTotals) {
+    if (item.status === "match") {
+      continue;
+    }
+    const leadingSpace = item.hasTrailingSpace ? "" : " ";
+    const content =
+      item.status === "missing"
+        ? `${leadingSpace}(${item.calculatedCount})`
+        : `${leadingSpace}→ (${item.calculatedCount})`;
+    decorations.push({
+      range: new monaco.Range(item.lineNumber, item.endColumn, item.lineNumber, item.endColumn),
+      options: {
+        after: {
+          content,
+          inlineClassName:
+            item.status === "mismatch" ? "crochet-inline-total-mismatch" : "crochet-inline-total",
+        },
+        stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+      },
+    });
+  }
+  return decorations;
+}
+
+export function MonacoCrochetEditor({
+  value,
+  diagnostics,
+  lineTotals = [],
+  onChange,
+}: MonacoCrochetEditorProps) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const keyDownDisposableRef = useRef<monaco.IDisposable | null>(null);
+  const totalDecorationsRef = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
+  const latestLineTotalsRef = useRef<LineStitchTotal[]>(lineTotals);
+  latestLineTotalsRef.current = lineTotals;
 
   useEffect(() => {
     return () => {
       keyDownDisposableRef.current?.dispose();
       keyDownDisposableRef.current = null;
+      totalDecorationsRef.current?.clear();
+      totalDecorationsRef.current = null;
     };
   }, []);
 
@@ -44,8 +84,18 @@ export function MonacoCrochetEditor({ value, diagnostics, onChange }: MonacoCroc
     monaco.editor.setModelMarkers(model, "crochet-parser", markers);
   }, [diagnostics]);
 
+  useEffect(() => {
+    const collection = totalDecorationsRef.current;
+    if (!collection) return;
+    collection.set(buildTotalDecorations(lineTotals));
+  }, [lineTotals, value]);
+
   const handleMount = (editorInstance: monaco.editor.IStandaloneCodeEditor) => {
     editorRef.current = editorInstance;
+    totalDecorationsRef.current?.clear();
+    totalDecorationsRef.current = editorInstance.createDecorationsCollection(
+      buildTotalDecorations(latestLineTotalsRef.current),
+    );
     keyDownDisposableRef.current?.dispose();
 
     // Otomatis sisipkan `Round X+1: ` (atau `Row X+1: ` / `R(X+1): `) saat menekan Enter,

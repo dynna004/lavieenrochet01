@@ -27,3 +27,16 @@
     outline-offset: 2px;
   }
 }
+
+.crochet-inline-total {
+  color: #78716c;
+  font-weight: 600;
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.crochet-inline-total-mismatch {
+  color: #b45309;
+  font-weight: 600;
+  pointer-events: none;
+}
