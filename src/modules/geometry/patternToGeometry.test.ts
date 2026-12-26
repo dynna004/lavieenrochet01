@@ -556,4 +556,63 @@ describe("patternToGeometry and buildSceneAssembly (Phase 5)", () => {
     expect(geom8.rings[3].radius).toBeGreaterThan(geom8.rings[7].radius * 0.65);
     expect(domeHeight8 / geom8.rings[7].radius).toBeLessThan(0.66);
   });
+
+  it("keeps wide 48 SC MR domes plump (not elongated) and smooths wall-to-DEC transitions without sharp kinks", () => {
+    const pattern48 = parseValid(
+      [
+        "Round 1: MR 6 SC",
+        "Round 2: 6 INC",
+        "Round 3: (SC, INC) x6",
+        "Round 4: (2 SC, INC) x6",
+        "Round 5: (3 SC, INC) x6",
+        "Round 6: (4 SC, INC) x6",
+        "Round 7: (5 SC, INC) x6",
+        "Round 8: (6 SC, INC) x6",
+        "Round 9: 14 SC, 5 SC [#f7f7f7], 10 SC, 5 SC [#fafafa], 14 SC",
+        "Round 10: 13 SC, 7 SC [#f7f7f7], 8 SC, 7 SC [#fafafa], 13 SC",
+        "Round 11: 13 SC, 8 SC [#f7f7f7], 7 SC, 8 SC [#fafafa], 12 SC",
+        "Round 12: 13 SC, 8 SC [#f7f7f7], 6 SC, 8 SC [#fafafa], 13 SC",
+        "Round 13: 14 SC, 8 SC [#f7f7f7], 5 SC, 8 SC [#fafafa], 13 SC",
+        "Round 14: 14 SC, 7 SC [#f7f7f7], 6 SC, 7 SC [#fafafa], 14 SC",
+        "Round 15: 48 SC",
+        "Round 16: 48 SC",
+        "Round 17: 48 SC",
+        "Round 18: 4 SC, DEC, 4 SC, DEC, 4 SC, DEC, 4 SC, DEC, 4 SC, DEC, 4 SC, DEC, 4 SC, DEC, 4 SC, DEC",
+        "Round 19: (3 SC, DEC) x8",
+        "Round 20: (2 SC, DEC) x8",
+      ].join("\n"),
+    );
+
+    const geom = generateGeometryFromPattern(pattern48);
+    expect(geom.status).toBe("ready");
+    expect(geom.rings).toHaveLength(20);
+
+    // 1. Wide 48 SC MR dome stays plump and pillowy (not overly elongated like a bullet/egg)
+    const mrDomeHeight = geom.rings[7].y - geom.rings[0].y;
+    const equatorRadius = geom.rings[12].radius;
+    expect(mrDomeHeight / equatorRadius).toBeGreaterThan(0.35);
+    expect(mrDomeHeight / equatorRadius).toBeLessThan(0.5);
+
+    // 2. Stuffed barrel fullness: middle cheek rounds (R12-R13) gently puff wider than the shoulders (R8, R17)
+    //    so a closed 48 SC head looks round and plump instead of a rigid straight cylinder ("tabung")
+    expect(equatorRadius).toBeGreaterThan(geom.rings[7].radius * 1.08);
+    expect(equatorRadius).toBeGreaterThan(geom.rings[16].radius * 1.1);
+
+    // 3. Strictly smooth, monotonically convex slope progression from MR all the way through DEC:
+    //    no sharp break anywhere (max consecutive slope change < 22 deg) and no reverse wobble
+    const slopesDeg: number[] = [];
+    for (let i = 1; i < geom.rings.length; i += 1) {
+      const dr = geom.rings[i].radius - geom.rings[i - 1].radius;
+      const dy = geom.rings[i].y - geom.rings[i - 1].y;
+      slopesDeg.push((Math.atan2(dr, dy) * 180) / Math.PI);
+    }
+
+    for (let i = 1; i < slopesDeg.length; i += 1) {
+      expect(slopesDeg[i]).toBeLessThanOrEqual(slopesDeg[i - 1] + 0.5);
+      expect(Math.abs(slopesDeg[i] - slopesDeg[i - 1])).toBeLessThan(22);
+    }
+
+    // First DEC step (R17 -> R18) keeps natural vertical rounding (does not collapse into a flat shelf)
+    expect(geom.rings[17].y - geom.rings[16].y).toBeGreaterThan(0.13);
+  });
 });

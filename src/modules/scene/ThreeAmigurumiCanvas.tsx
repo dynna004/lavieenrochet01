@@ -164,25 +164,25 @@ function createFlatSheetGeometry(
     stitchColors: string[];
     isRightToLeft: boolean;
   }> = [
-    {
-      y: first.y - firstHalfH,
-      halfW: first.radius * 0.96,
-      stitchColors: expandRingStitchColors(first, baseColor),
-      isRightToLeft: false,
-    },
-    ...workingRows.map((row, rowIdx) => ({
-      y: row.y,
-      halfW: row.radius,
-      stitchColors: expandRingStitchColors(row, baseColor),
-      isRightToLeft: rowIdx % 2 === 1,
-    })),
-    {
-      y: last.y + lastHalfH,
-      halfW: last.radius * 0.96,
-      stitchColors: expandRingStitchColors(last, baseColor),
-      isRightToLeft: (workingRows.length - 1) % 2 === 1,
-    },
-  ];
+      {
+        y: first.y - firstHalfH,
+        halfW: first.radius * 0.96,
+        stitchColors: expandRingStitchColors(first, baseColor),
+        isRightToLeft: false,
+      },
+      ...workingRows.map((row, rowIdx) => ({
+        y: row.y,
+        halfW: row.radius,
+        stitchColors: expandRingStitchColors(row, baseColor),
+        isRightToLeft: rowIdx % 2 === 1,
+      })),
+      {
+        y: last.y + lastHalfH,
+        halfW: last.radius * 0.96,
+        stitchColors: expandRingStitchColors(last, baseColor),
+        isRightToLeft: (workingRows.length - 1) % 2 === 1,
+      },
+    ];
 
   const cols = 24;
   const widthScale = renderMode === "stitches" ? 0.95 : 1.0;
