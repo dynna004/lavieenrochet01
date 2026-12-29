@@ -52,15 +52,60 @@ interface PuzzleEditorProps {
 }
 
 const PALETTE_ITEMS: { preset: InlineBlockPreset; label: string; style: string }[] = [
-  { preset: "magicRing", label: "MR", style: "border-amber-300 bg-amber-50 text-amber-900" },
-  { preset: "SC", label: "SC", style: "border-stone-300 bg-stone-50 text-stone-800" },
-  { preset: "HDC", label: "HDC", style: "border-stone-300 bg-stone-50 text-stone-800" },
-  { preset: "DC", label: "DC", style: "border-stone-300 bg-stone-50 text-stone-800" },
-  { preset: "SL_ST", label: "SL ST", style: "border-stone-300 bg-stone-50 text-stone-800" },
-  { preset: "CH", label: "CH", style: "border-sky-300 bg-sky-50 text-sky-900" },
-  { preset: "INC", label: "INC", style: "border-emerald-300 bg-emerald-50 text-emerald-900" },
-  { preset: "DEC", label: "DEC", style: "border-rose-300 bg-rose-50 text-rose-900" },
-  { preset: "repeat", label: "Repeat", style: "border-indigo-300 bg-indigo-50 text-indigo-900" },
+  {
+    preset: "magicRing",
+    label: "MR",
+    style:
+      "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200",
+  },
+  {
+    preset: "SC",
+    label: "SC",
+    style:
+      "border-neutral-300 bg-neutral-50 text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200",
+  },
+  {
+    preset: "HDC",
+    label: "HDC",
+    style:
+      "border-neutral-300 bg-neutral-50 text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200",
+  },
+  {
+    preset: "DC",
+    label: "DC",
+    style:
+      "border-neutral-300 bg-neutral-50 text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200",
+  },
+  {
+    preset: "SL_ST",
+    label: "SL ST",
+    style:
+      "border-neutral-300 bg-neutral-50 text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200",
+  },
+  {
+    preset: "CH",
+    label: "CH",
+    style:
+      "border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-800/70 dark:bg-sky-950/40 dark:text-sky-200",
+  },
+  {
+    preset: "INC",
+    label: "INC",
+    style:
+      "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-200",
+  },
+  {
+    preset: "DEC",
+    label: "DEC",
+    style:
+      "border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800/70 dark:bg-rose-950/40 dark:text-rose-200",
+  },
+  {
+    preset: "repeat",
+    label: "Repeat",
+    style:
+      "border-indigo-300 bg-indigo-50 text-indigo-900 dark:border-indigo-800/70 dark:bg-indigo-950/40 dark:text-indigo-200",
+  },
 ];
 
 const REPEAT_PALETTE_ITEMS = PALETTE_ITEMS.filter(
@@ -82,28 +127,28 @@ const LOOP_OPTIONS: { value: "" | StitchLoop; label: string }[] = [
 
 function getLoopSelectClass(loop?: StitchLoop): string {
   if (loop === "BLO") {
-    return "border-violet-400 bg-violet-50 font-semibold text-violet-900";
+    return "border-violet-400 bg-violet-50 font-semibold text-violet-900 dark:border-violet-700 dark:bg-violet-950/50 dark:text-violet-200";
   }
   if (loop === "FLO") {
-    return "border-teal-400 bg-teal-50 font-semibold text-teal-900";
+    return "border-teal-400 bg-teal-50 font-semibold text-teal-900 dark:border-teal-700 dark:bg-teal-950/50 dark:text-teal-200";
   }
-  return "border-stone-300 bg-white text-stone-600";
+  return "border-neutral-300 bg-white text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300";
 }
 
 function getBlockTheme(node: PatternNode): string {
   switch (node.type) {
     case "magicRing":
-      return "border-amber-300 bg-amber-50/80";
+      return "border-amber-300 bg-amber-50/70 dark:border-amber-800/60 dark:bg-amber-950/25";
     case "chain":
-      return "border-sky-300 bg-sky-50/80";
+      return "border-sky-300 bg-sky-50/70 dark:border-sky-800/60 dark:bg-sky-950/25";
     case "increase":
-      return "border-emerald-300 bg-emerald-50/80";
+      return "border-emerald-300 bg-emerald-50/70 dark:border-emerald-800/60 dark:bg-emerald-950/25";
     case "decrease":
-      return "border-rose-300 bg-rose-50/80";
+      return "border-rose-300 bg-rose-50/70 dark:border-rose-800/60 dark:bg-rose-950/25";
     case "repeat":
-      return "border-indigo-300 bg-indigo-50/60";
+      return "border-indigo-300 bg-indigo-50/60 dark:border-indigo-800/60 dark:bg-indigo-950/25";
     default:
-      return "border-stone-300 bg-stone-50/80";
+      return "border-neutral-300 bg-neutral-50/80 dark:border-neutral-700 dark:bg-neutral-800/70";
   }
 }
 
@@ -183,13 +228,15 @@ function SortableBlockItem({
             aria-label={`Drag ${node.type} block`}
             {...attributes}
             {...listeners}
-            className="touch-none cursor-grab rounded border border-stone-300 bg-white px-1.5 py-0.5 text-[11px] text-stone-500 hover:bg-stone-100 active:cursor-grabbing"
+            className="touch-none cursor-grab rounded border border-neutral-300 bg-white px-1.5 py-0.5 text-[11px] text-neutral-500 hover:bg-neutral-100 active:cursor-grabbing dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-700"
           >
             ⋮⋮
           </button>
 
           {node.type === "magicRing" && (
-            <span className="text-xs font-semibold text-amber-950">MR (Magic Ring)</span>
+            <span className="text-xs font-semibold text-amber-950 dark:text-amber-200">
+              MR (Magic Ring)
+            </span>
           )}
 
           {node.type === "stitch" && (
@@ -216,7 +263,7 @@ function SortableBlockItem({
                       : current,
                   )
                 }
-                className="rounded border border-stone-300 bg-white px-1.5 py-0.5 text-xs font-medium text-stone-900"
+                className="rounded border border-neutral-300 bg-white px-1.5 py-0.5 text-xs font-medium text-neutral-900 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-100"
               >
                 {STITCH_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -241,7 +288,7 @@ function SortableBlockItem({
                   )
                 }
               />
-              <span className="text-xs font-semibold text-sky-950">CH</span>
+              <span className="text-xs font-semibold text-sky-950 dark:text-sky-200">CH</span>
             </div>
           )}
 
@@ -261,7 +308,7 @@ function SortableBlockItem({
                   )
                 }
               />
-              <span className="text-xs font-semibold text-stone-900">
+              <span className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
                 {node.type === "increase" ? "INC" : "DEC"}
               </span>
             </div>
@@ -269,8 +316,10 @@ function SortableBlockItem({
 
           {node.type === "repeat" && (
             <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-indigo-950">Repeat</span>
-              <span className="text-xs text-indigo-800">×</span>
+              <span className="text-xs font-semibold text-indigo-950 dark:text-indigo-200">
+                Repeat
+              </span>
+              <span className="text-xs text-indigo-800 dark:text-indigo-300">×</span>
               <ValidatedNumberInput
                 id={`repeat-${node.id}`}
                 ariaLabel="Repeat times"
@@ -287,11 +336,15 @@ function SortableBlockItem({
           )}
 
           {node.type === "join" && (
-            <span className="text-xs font-semibold text-stone-800">JOIN {node.method}</span>
+            <span className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">
+              JOIN {node.method}
+            </span>
           )}
 
           {node.type === "note" && (
-            <span className="text-xs italic text-stone-700"># {node.text}</span>
+            <span className="text-xs italic text-neutral-700 dark:text-neutral-300">
+              # {node.text}
+            </span>
           )}
 
           {/* Pemilih modifier loop (Both / BLO / FLO) per blok puzzle */}
@@ -352,10 +405,10 @@ function SortableBlockItem({
                       : current,
                   )
                 }
-                className={`h-5 w-5 cursor-pointer rounded border bg-white p-0.5 ${
+                className={`h-5 w-5 cursor-pointer rounded border bg-white p-0.5 dark:bg-neutral-800 ${
                   blockColor
-                    ? "border-amber-500 ring-1 ring-amber-400"
-                    : "border-stone-300 opacity-70 hover:opacity-100"
+                    ? "border-neutral-700 ring-1 ring-neutral-400 dark:border-neutral-300 dark:ring-neutral-500"
+                    : "border-neutral-300 opacity-70 hover:opacity-100 dark:border-neutral-600"
                 }`}
               />
               {blockColor && (
@@ -378,7 +431,7 @@ function SortableBlockItem({
                       return current;
                     })
                   }
-                  className="rounded border border-stone-200 bg-white px-1 py-0.5 text-[10px] leading-none text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+                  className="rounded border border-neutral-200 bg-white px-1 py-0.5 text-[10px] leading-none text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-700 dark:hover:text-neutral-200"
                 >
                   ×
                 </button>
@@ -393,7 +446,7 @@ function SortableBlockItem({
             aria-label="Move block up"
             disabled={index === 0}
             onClick={() => onMoveNode(parentId, node.id, "up")}
-            className="rounded border border-stone-300 bg-white px-1.5 py-0.5 text-[11px] text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+            className="rounded border border-neutral-300 bg-white px-1.5 py-0.5 text-[11px] text-neutral-700 hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
           >
             Up
           </button>
@@ -402,7 +455,7 @@ function SortableBlockItem({
             aria-label="Move block down"
             disabled={index === siblingCount - 1}
             onClick={() => onMoveNode(parentId, node.id, "down")}
-            className="rounded border border-stone-300 bg-white px-1.5 py-0.5 text-[11px] text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+            className="rounded border border-neutral-300 bg-white px-1.5 py-0.5 text-[11px] text-neutral-700 hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
           >
             Down
           </button>
@@ -410,7 +463,7 @@ function SortableBlockItem({
             type="button"
             aria-label="Delete block"
             onClick={() => onRemoveNode(node.id)}
-            className="rounded border border-red-200 bg-white px-1.5 py-0.5 text-[11px] text-red-700 hover:bg-red-50"
+            className="rounded border border-red-200 bg-white px-1.5 py-0.5 text-[11px] text-red-700 hover:bg-red-50 dark:border-red-900/70 dark:bg-neutral-900 dark:text-red-400 dark:hover:bg-red-950/50"
           >
             Remove
           </button>
@@ -418,7 +471,7 @@ function SortableBlockItem({
       </div>
 
       {node.type === "repeat" && (
-        <div className="mt-2.5 space-y-2 border-l-2 border-indigo-300 pl-3">
+        <div className="mt-2.5 space-y-2 border-l-2 border-indigo-300 pl-3 dark:border-indigo-700">
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
@@ -448,7 +501,9 @@ function SortableBlockItem({
           </DndContext>
 
           <div className="flex flex-wrap items-center gap-1 pt-1">
-            <span className="text-[11px] font-medium text-indigo-900">Add to repeat:</span>
+            <span className="text-[11px] font-medium text-indigo-900 dark:text-indigo-200">
+              Add to repeat:
+            </span>
             {REPEAT_PALETTE_ITEMS.map((item) => (
               <button
                 key={item.preset}
@@ -539,10 +594,10 @@ function SortableRoundCard({
   const roundWarnings = metrics?.diagnostics.filter((d) => d.severity === "warning") ?? [];
   const countBadgeStyle =
     roundErrors.length > 0
-      ? "border-red-300 bg-red-50 text-red-800"
+      ? "border-red-300 bg-red-50 text-red-800 dark:border-red-900/70 dark:bg-red-950/50 dark:text-red-300"
       : roundWarnings.length > 0
-        ? "border-amber-300 bg-amber-50 text-amber-900"
-        : "border-emerald-200 bg-emerald-50 text-emerald-800";
+        ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200"
+        : "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-300";
 
   const handleDeclaredChange = (raw: string) => {
     setDeclaredInput(raw);
@@ -585,26 +640,28 @@ function SortableRoundCard({
       }}
       style={style}
       aria-label={`${label} ${node.number}`}
-      className={`rounded-xl border bg-white p-4 shadow-2xs transition ${
+      className={`rounded-xl border bg-white p-4 shadow-2xs transition dark:bg-neutral-900 ${
         isDragging
-          ? "relative z-20 border-amber-500 opacity-95 shadow-md"
+          ? "relative z-20 border-neutral-700 opacity-95 shadow-md dark:border-neutral-300"
           : isRecentlyAdded
-            ? "border-amber-500 ring-2 ring-amber-300/70"
-            : "border-stone-200"
+            ? "border-neutral-700 ring-2 ring-neutral-300/80 dark:border-neutral-400 dark:ring-neutral-600/60"
+            : "border-neutral-200 dark:border-neutral-800"
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 pb-3 dark:border-neutral-800">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             aria-label={`Drag ${label} ${node.number}`}
             {...attributes}
             {...listeners}
-            className="touch-none cursor-grab rounded border border-stone-300 bg-stone-50 px-1.5 py-0.5 text-xs text-stone-500 hover:bg-stone-100 active:cursor-grabbing"
+            className="touch-none cursor-grab rounded border border-neutral-300 bg-neutral-50 px-1.5 py-0.5 text-xs text-neutral-500 hover:bg-neutral-100 active:cursor-grabbing dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-700"
           >
             ⋮⋮
           </button>
-          <span className="text-sm font-semibold text-stone-900">{label}</span>
+          <span className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+            {label}
+          </span>
           <ValidatedNumberInput
             id={`round-num-${node.id}`}
             ariaLabel={`${label} number`}
@@ -615,7 +672,10 @@ function SortableRoundCard({
             commitMode="blur-or-enter"
             onValidChange={(targetPosition) => onMoveContainerToPosition(node.id, targetPosition)}
           />
-          <label htmlFor={`declared-${node.id}`} className="ml-2 text-xs text-stone-600">
+          <label
+            htmlFor={`declared-${node.id}`}
+            className="ml-2 text-xs text-neutral-600 dark:text-neutral-400"
+          >
             Declared count:
           </label>
           <span className="inline-flex flex-col">
@@ -629,12 +689,12 @@ function SortableRoundCard({
               onChange={(event) => handleDeclaredChange(event.target.value)}
               className={`w-16 rounded border px-1.5 py-0.5 text-center text-xs ${
                 declaredError
-                  ? "border-red-500 bg-red-50 text-red-900"
-                  : "border-stone-300 bg-white text-stone-900"
+                  ? "border-red-500 bg-red-50 text-red-900 dark:border-red-500 dark:bg-red-950/50 dark:text-red-200"
+                  : "border-neutral-300 bg-white text-neutral-900 placeholder:text-neutral-400 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:placeholder:text-neutral-500"
               }`}
             />
             {declaredError && (
-              <span role="alert" className="text-[10px] text-red-700">
+              <span role="alert" className="text-[10px] text-red-700 dark:text-red-400">
                 {declaredError}
               </span>
             )}
@@ -695,7 +755,9 @@ function SortableRoundCard({
                 )
               }
               className={`h-5 w-6 cursor-pointer rounded border p-0.5 ${
-                node.color ? "border-amber-600 bg-amber-50" : "border-stone-300 bg-white opacity-70"
+                node.color
+                  ? "border-neutral-700 bg-neutral-100 dark:border-neutral-300 dark:bg-neutral-800"
+                  : "border-neutral-300 bg-white opacity-70 dark:border-neutral-700 dark:bg-neutral-800"
               }`}
             />
             {node.color && (
@@ -710,7 +772,7 @@ function SortableRoundCard({
                       : current,
                   )
                 }
-                className="rounded border border-stone-200 px-1 text-[10px] text-stone-500 hover:bg-stone-100"
+                className="rounded border border-neutral-200 px-1 text-[10px] text-neutral-500 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800"
               >
                 ×
               </button>
@@ -723,7 +785,7 @@ function SortableRoundCard({
             type="button"
             aria-label={`Duplicate ${label} ${node.number}`}
             onClick={() => onDuplicateNode(node.id)}
-            className="rounded border border-amber-200 bg-amber-50/70 px-2 py-0.5 text-xs font-medium text-amber-900 hover:bg-amber-100"
+            className="rounded border border-neutral-300 bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-800 hover:bg-neutral-200 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
           >
             Duplicate
           </button>
@@ -732,7 +794,7 @@ function SortableRoundCard({
             aria-label={`Move ${label} ${node.number} up`}
             disabled={index === 0}
             onClick={() => onMoveTopLevel(node.id, "up")}
-            className="rounded border border-stone-200 bg-white px-2 py-0.5 text-xs text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+            className="rounded border border-neutral-200 bg-white px-2 py-0.5 text-xs text-neutral-700 hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
           >
             Up
           </button>
@@ -741,7 +803,7 @@ function SortableRoundCard({
             aria-label={`Move ${label} ${node.number} down`}
             disabled={index === totalTopLevel - 1}
             onClick={() => onMoveTopLevel(node.id, "down")}
-            className="rounded border border-stone-200 bg-white px-2 py-0.5 text-xs text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+            className="rounded border border-neutral-200 bg-white px-2 py-0.5 text-xs text-neutral-700 hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
           >
             Down
           </button>
@@ -749,7 +811,7 @@ function SortableRoundCard({
             type="button"
             aria-label={`Delete ${label} ${node.number}`}
             onClick={() => onRemoveNode(node.id)}
-            className="rounded border border-red-200 bg-white px-2 py-0.5 text-xs text-red-700 hover:bg-red-50"
+            className="rounded border border-red-200 bg-white px-2 py-0.5 text-xs text-red-700 hover:bg-red-50 dark:border-red-900/70 dark:bg-neutral-900 dark:text-red-400 dark:hover:bg-red-950/50"
           >
             Delete
           </button>
@@ -757,7 +819,7 @@ function SortableRoundCard({
       </div>
 
       {node.type === "row" && (
-        <p className="mt-2 rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] text-sky-900">
+        <p className="mt-2 rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] text-sky-900 dark:border-sky-900/70 dark:bg-sky-950/40 dark:text-sky-200">
           Flat Row — digunakan untuk rajutan datar. Gunakan <strong>Round</strong> jika ingin
           menambah lapisan ke model amigurumi 3D melingkar.
         </p>
@@ -765,7 +827,7 @@ function SortableRoundCard({
 
       <div className="mt-3 space-y-2">
         {node.children.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-stone-200 bg-stone-50 p-3 text-xs text-stone-500">
+          <p className="rounded-lg border border-dashed border-neutral-200 bg-neutral-50 p-3 text-xs text-neutral-500 dark:border-neutral-700 dark:bg-neutral-800/50 dark:text-neutral-400">
             No instruction blocks in this {label.toLowerCase()} yet. Add blocks below.
           </p>
         ) : (
@@ -799,8 +861,10 @@ function SortableRoundCard({
         )}
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-stone-100 pt-3">
-        <span className="text-[11px] font-medium text-stone-500">Add block:</span>
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-neutral-100 pt-3 dark:border-neutral-800">
+        <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+          Add block:
+        </span>
         {PALETTE_ITEMS.map((item) => (
           <button
             key={item.preset}
@@ -814,14 +878,14 @@ function SortableRoundCard({
       </div>
 
       {metrics && metrics.diagnostics.length > 0 && (
-        <ul className="mt-3 space-y-1 border-t border-stone-100 pt-2.5 text-xs">
+        <ul className="mt-3 space-y-1 border-t border-neutral-100 pt-2.5 text-xs dark:border-neutral-800">
           {metrics.diagnostics.map((diag, diagIdx) => (
             <li
               key={`${diag.code}-${diagIdx}`}
               className={`rounded px-2 py-1 ${
                 diag.severity === "error"
-                  ? "border border-red-200 bg-red-50 text-red-900"
-                  : "border border-amber-200 bg-amber-50 text-amber-950"
+                  ? "border border-red-200 bg-red-50 text-red-900 dark:border-red-900/70 dark:bg-red-950/40 dark:text-red-200"
+                  : "border border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200"
               }`}
             >
               <span className="font-semibold uppercase">{diag.severity}</span>: {diag.message}
@@ -900,7 +964,7 @@ export function PuzzleEditor({ document, syncStatus, roundMetrics, onChange }: P
       {syncStatus === "invalid" && (
         <div
           role="status"
-          className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950"
+          className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200"
         >
           Text Editor currently has an invalid draft. Puzzle Editor shows the last valid pattern.
           Making an edit here will replace the invalid text draft with the updated valid pattern.
@@ -912,27 +976,29 @@ export function PuzzleEditor({ document, syncStatus, roundMetrics, onChange }: P
           <button
             type="button"
             onClick={() => handleAddContainer("round")}
-            className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-medium text-white shadow-2xs transition hover:bg-amber-800"
+            className="rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white shadow-2xs transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
           >
             + Add Round
           </button>
           <button
             type="button"
             onClick={() => handleAddContainer("row")}
-            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-800 transition hover:bg-stone-100"
+            className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
           >
             + Add Row
           </button>
         </div>
-        <span className="text-xs text-stone-500">
+        <span className="text-xs text-neutral-500 dark:text-neutral-400">
           {document.instructions.length} {document.instructions.length === 1 ? "entry" : "entries"}
         </span>
       </div>
 
       {document.instructions.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50 p-8 text-center">
-          <p className="text-sm font-medium text-stone-800">Start building your pattern</p>
-          <p className="mt-1 text-xs text-stone-600">
+        <div className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50 p-8 text-center dark:border-neutral-700 dark:bg-neutral-800/50">
+          <p className="text-sm font-medium text-neutral-800 dark:text-neutral-200">
+            Start building your pattern
+          </p>
+          <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
             Add a Round (for circular amigurumi) or a Row (for flat pieces), then insert crochet
             blocks.
           </p>
@@ -975,13 +1041,13 @@ export function PuzzleEditor({ document, syncStatus, roundMetrics, onChange }: P
                   return (
                     <div
                       key={node.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-xs text-stone-700"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800/70 dark:text-neutral-300"
                     >
                       <span className="italic"># {node.text}</span>
                       <button
                         type="button"
                         onClick={() => handleRemoveNode(node.id)}
-                        className="rounded border border-red-200 bg-white px-2 py-0.5 text-[11px] text-red-700 hover:bg-red-50"
+                        className="rounded border border-red-200 bg-white px-2 py-0.5 text-[11px] text-red-700 hover:bg-red-50 dark:border-red-900/70 dark:bg-neutral-900 dark:text-red-400 dark:hover:bg-red-950/50"
                       >
                         Delete
                       </button>
@@ -998,18 +1064,18 @@ export function PuzzleEditor({ document, syncStatus, roundMetrics, onChange }: P
 
       {/* Tombol tambah cepat di bagian bawah agar tidak perlu scroll kembali ke atas */}
       {document.instructions.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-stone-200 pt-3">
+        <div className="flex flex-wrap items-center gap-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
           <button
             type="button"
             onClick={() => handleAddContainer("round")}
-            className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-medium text-white shadow-2xs transition hover:bg-amber-800"
+            className="rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white shadow-2xs transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
           >
             + Add Round (3D)
           </button>
           <button
             type="button"
             onClick={() => handleAddContainer("row")}
-            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-800 transition hover:bg-stone-100"
+            className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
           >
             + Add Row (Flat)
           </button>

@@ -74,16 +74,16 @@ export function PartListPanel({
   return (
     <aside
       aria-label="Parts panel"
-      className="flex flex-col gap-4 rounded-xl border border-stone-200 bg-white p-4 shadow-2xs"
+      className="flex flex-col gap-4 rounded-xl border border-neutral-200 bg-white p-4 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
     >
       <div>
-        <span className="text-xs font-semibold tracking-wide text-stone-500 uppercase">
+        <span className="text-xs font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400">
           Construction Mode
         </span>
         <div
           role="group"
           aria-label="Construction mode"
-          className="mt-2 grid grid-cols-2 gap-1 rounded-lg bg-stone-100 p-1"
+          className="mt-2 grid grid-cols-2 gap-1 rounded-lg bg-neutral-100 p-1 dark:bg-neutral-800"
         >
           <button
             type="button"
@@ -91,8 +91,8 @@ export function PartListPanel({
             onClick={() => onChangeConstructionMode("part-based")}
             className={`rounded-md px-2 py-1.5 text-xs font-medium transition ${
               constructionMode === "part-based"
-                ? "bg-white text-stone-900 shadow-2xs"
-                : "text-stone-600 hover:text-stone-900"
+                ? "bg-white text-neutral-900 shadow-2xs dark:bg-neutral-700 dark:text-neutral-100"
+                : "text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
             }`}
           >
             Part-Based
@@ -103,8 +103,8 @@ export function PartListPanel({
             onClick={() => onChangeConstructionMode("continuous")}
             className={`rounded-md px-2 py-1.5 text-xs font-medium transition ${
               constructionMode === "continuous"
-                ? "bg-white text-stone-900 shadow-2xs"
-                : "text-stone-600 hover:text-stone-900"
+                ? "bg-white text-neutral-900 shadow-2xs dark:bg-neutral-700 dark:text-neutral-100"
+                : "text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
             }`}
           >
             Continuous
@@ -113,28 +113,34 @@ export function PartListPanel({
       </div>
 
       {constructionMode === "continuous" ? (
-        <div className="space-y-3 border-t border-stone-200 pt-3">
-          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
-            <p className="text-xs font-semibold text-amber-950">Active Target</p>
-            <p className="mt-0.5 text-sm font-medium text-amber-900">Continuous Pattern</p>
+        <div className="space-y-3 border-t border-neutral-200 pt-3 dark:border-neutral-800">
+          <div className="rounded-lg border border-neutral-300 bg-neutral-100 p-3 dark:border-neutral-700 dark:bg-neutral-800">
+            <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+              Active Target
+            </p>
+            <p className="mt-0.5 text-sm font-medium text-neutral-900 dark:text-neutral-100">
+              Continuous Pattern
+            </p>
           </div>
-          <p className="text-xs leading-relaxed text-stone-600">
+          <p className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
             All rounds and rows belong to one continuous pattern sequence. Switching back to
             Part-Based mode keeps your saved parts intact ({parts.length}{" "}
             {parts.length === 1 ? "part" : "parts"} preserved).
           </p>
         </div>
       ) : (
-        <div className="flex flex-1 flex-col gap-3 border-t border-stone-200 pt-3">
+        <div className="flex flex-1 flex-col gap-3 border-t border-neutral-200 pt-3 dark:border-neutral-800">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-stone-900">Parts ({parts.length})</h2>
+            <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+              Parts ({parts.length})
+            </h2>
             <button
               type="button"
               onClick={() => {
                 setIsAdding((prev) => !prev);
                 setAddError(null);
               }}
-              className="rounded-md bg-amber-700 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-amber-800"
+              className="rounded-md bg-neutral-900 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
             >
               {isAdding ? "Cancel" : "Add Part"}
             </button>
@@ -143,9 +149,12 @@ export function PartListPanel({
           {isAdding && (
             <form
               onSubmit={handleAddSubmit}
-              className="space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-3"
+              className="space-y-2 rounded-lg border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-700 dark:bg-neutral-800/70"
             >
-              <label htmlFor="new-part-name" className="block text-xs font-medium text-stone-700">
+              <label
+                htmlFor="new-part-name"
+                className="block text-xs font-medium text-neutral-700 dark:text-neutral-300"
+              >
                 Part Name
               </label>
               <input
@@ -157,10 +166,10 @@ export function PartListPanel({
                   if (addError) setAddError(null);
                 }}
                 placeholder="e.g. Body, Left Arm"
-                className="w-full rounded-md border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
+                className="w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-xs text-neutral-900 placeholder:text-neutral-400 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:placeholder:text-neutral-500"
               />
               {addError && (
-                <p role="alert" className="text-xs text-red-700">
+                <p role="alert" className="text-xs text-red-700 dark:text-red-400">
                   {addError}
                 </p>
               )}
@@ -174,7 +183,7 @@ export function PartListPanel({
                       setNewPartName(suggestion);
                       setAddError(null);
                     }}
-                    className="rounded border border-stone-300 bg-white px-2 py-0.5 text-[11px] text-stone-700 transition hover:bg-stone-100"
+                    className="rounded border border-neutral-300 bg-white px-2 py-0.5 text-[11px] text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-700"
                   >
                     {suggestion}
                   </button>
@@ -183,7 +192,7 @@ export function PartListPanel({
 
               <button
                 type="submit"
-                className="w-full rounded-md bg-amber-700 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-amber-800"
+                className="w-full rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
               >
                 Create Part
               </button>
@@ -191,8 +200,8 @@ export function PartListPanel({
           )}
 
           {parts.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-stone-300 bg-stone-50 p-4 text-center">
-              <p className="text-xs text-stone-600">
+            <div className="rounded-lg border border-dashed border-neutral-300 bg-neutral-50 p-4 text-center dark:border-neutral-700 dark:bg-neutral-800/50">
+              <p className="text-xs text-neutral-600 dark:text-neutral-400">
                 No parts yet. Click <strong>Add Part</strong> to start building.
               </p>
             </div>
@@ -207,8 +216,8 @@ export function PartListPanel({
                     key={part.id}
                     className={`rounded-lg border p-2.5 transition ${
                       isActive
-                        ? "border-amber-600 bg-amber-50/70"
-                        : "border-stone-200 bg-white hover:border-stone-300"
+                        ? "border-neutral-800 bg-neutral-100/90 dark:border-neutral-400 dark:bg-neutral-800"
+                        : "border-neutral-200 bg-white hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-700"
                     }`}
                   >
                     {isRenaming ? (
@@ -227,10 +236,10 @@ export function PartListPanel({
                             setRenameValue(event.target.value);
                             if (renameError) setRenameError(null);
                           }}
-                          className="w-full rounded border border-stone-300 bg-white px-2 py-1 text-xs text-stone-900"
+                          className="w-full rounded border border-neutral-300 bg-white px-2 py-1 text-xs text-neutral-900 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100"
                         />
                         {renameError && (
-                          <p role="alert" className="text-xs text-red-700">
+                          <p role="alert" className="text-xs text-red-700 dark:text-red-400">
                             {renameError}
                           </p>
                         )}
@@ -238,7 +247,7 @@ export function PartListPanel({
                           <button
                             type="submit"
                             aria-label="Save part name"
-                            className="rounded bg-amber-700 px-2 py-1 text-[11px] font-medium text-white hover:bg-amber-800"
+                            className="rounded bg-neutral-900 px-2 py-1 text-[11px] font-medium text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
                           >
                             Save
                           </button>
@@ -248,7 +257,7 @@ export function PartListPanel({
                               setRenamingPartId(null);
                               setRenameError(null);
                             }}
-                            className="rounded border border-stone-300 bg-white px-2 py-1 text-[11px] text-stone-700 hover:bg-stone-100"
+                            className="rounded border border-neutral-300 bg-white px-2 py-1 text-[11px] text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
                           >
                             Cancel
                           </button>
@@ -266,14 +275,14 @@ export function PartListPanel({
                         >
                           <span
                             aria-hidden="true"
-                            className="h-3 w-3 shrink-0 rounded-full border border-stone-300"
+                            className="h-3 w-3 shrink-0 rounded-full border border-neutral-300 dark:border-neutral-600"
                             style={{ backgroundColor: part.appearance.color }}
                           />
-                          <span className="truncate text-sm font-medium text-stone-900">
+                          <span className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
                             {part.name}
                           </span>
                           {!part.visible && (
-                            <span className="ml-auto rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-medium text-stone-500">
+                            <span className="ml-auto rounded bg-neutral-200 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300">
                               Hidden
                             </span>
                           )}
@@ -287,7 +296,7 @@ export function PartListPanel({
                             }
                             aria-pressed={part.visible}
                             onClick={() => onTogglePartVisibility(part.id)}
-                            className="rounded border border-stone-200 bg-white px-1.5 py-0.5 text-[11px] text-stone-700 transition hover:bg-stone-100"
+                            className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-[11px] text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-700"
                           >
                             {part.visible ? "Hide" : "Show"}
                           </button>
@@ -296,7 +305,7 @@ export function PartListPanel({
                             aria-label={`Move ${part.name} up`}
                             disabled={index === 0}
                             onClick={() => onReorderPart(part.id, "up")}
-                            className="rounded border border-stone-200 bg-white px-1.5 py-0.5 text-[11px] text-stone-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+                            className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-[11px] text-neutral-700 transition hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-700"
                           >
                             Up
                           </button>
@@ -305,7 +314,7 @@ export function PartListPanel({
                             aria-label={`Move ${part.name} down`}
                             disabled={index === parts.length - 1}
                             onClick={() => onReorderPart(part.id, "down")}
-                            className="rounded border border-stone-200 bg-white px-1.5 py-0.5 text-[11px] text-stone-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+                            className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-[11px] text-neutral-700 transition hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-700"
                           >
                             Down
                           </button>
@@ -313,7 +322,7 @@ export function PartListPanel({
                             type="button"
                             aria-label={`Duplicate ${part.name}`}
                             onClick={() => onDuplicatePart(part.id)}
-                            className="rounded border border-amber-200 bg-amber-50/70 px-1.5 py-0.5 text-[11px] font-medium text-amber-900 transition hover:bg-amber-100"
+                            className="rounded border border-neutral-300 bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-800 transition hover:bg-neutral-200 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
                           >
                             Duplicate
                           </button>
@@ -321,7 +330,7 @@ export function PartListPanel({
                             type="button"
                             aria-label={`Rename ${part.name}`}
                             onClick={() => startRenaming(part)}
-                            className="rounded border border-stone-200 bg-white px-1.5 py-0.5 text-[11px] text-stone-700 transition hover:bg-stone-100"
+                            className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-[11px] text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-700"
                           >
                             Rename
                           </button>
@@ -329,7 +338,7 @@ export function PartListPanel({
                             type="button"
                             aria-label={`Remove ${part.name}`}
                             onClick={() => onRemovePart(part.id)}
-                            className="rounded border border-red-200 bg-white px-1.5 py-0.5 text-[11px] text-red-700 transition hover:bg-red-50"
+                            className="rounded border border-red-200 bg-white px-1.5 py-0.5 text-[11px] text-red-700 transition hover:bg-red-50 dark:border-red-900/70 dark:bg-neutral-900 dark:text-red-400 dark:hover:bg-red-950/50"
                           >
                             Remove
                           </button>

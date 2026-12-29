@@ -1,9 +1,14 @@
 import Editor, { loader } from "@monaco-editor/react";
 import * as monaco from "monaco-editor/editor/editor.api";
 import { useEffect, useRef } from "react";
+import type { ThemeMode } from "../../shared";
 import type { PatternDiagnostic } from "../pattern-domain";
 import { getNextRoundPrefix } from "./autoRoundEnter";
-import { CROCHET_LANGUAGE_ID, CROCHET_THEME_ID, registerCrochetLanguage } from "./crochetLanguage";
+import {
+  CROCHET_LANGUAGE_ID,
+  getCrochetMonacoThemeId,
+  registerCrochetLanguage,
+} from "./crochetLanguage";
 import type { LineStitchTotal } from "./lineStitchTotals";
 
 // Configure Monaco to load from the local bundled package (no external CDN requests)
@@ -13,6 +18,7 @@ interface MonacoCrochetEditorProps {
   value: string;
   diagnostics: PatternDiagnostic[];
   lineTotals?: LineStitchTotal[];
+  theme?: ThemeMode;
   onChange: (nextValue: string) => void;
 }
 
@@ -48,6 +54,7 @@ export function MonacoCrochetEditor({
   value,
   diagnostics,
   lineTotals = [],
+  theme = "light",
   onChange,
 }: MonacoCrochetEditorProps) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -149,7 +156,7 @@ export function MonacoCrochetEditor({
     <Editor
       height="320px"
       language={CROCHET_LANGUAGE_ID}
-      theme={CROCHET_THEME_ID}
+      theme={getCrochetMonacoThemeId(theme)}
       value={value}
       beforeMount={(monacoInstance) => registerCrochetLanguage(monacoInstance)}
       onMount={handleMount}

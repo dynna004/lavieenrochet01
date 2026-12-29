@@ -5,6 +5,7 @@
  * - Kanan (0.95fr, min 380px, scroll internal): Pattern Editor (Puzzle & Text).
  */
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { ThemeToggleButton, type ThemeMode } from "../../shared";
 import { buildSceneAssembly, computeSceneMeasurement, suggestDefaultEyeRound } from "../geometry";
 import {
   createDefaultPartTransform,
@@ -64,6 +65,8 @@ interface WorkspaceViewProps {
   canUndo: boolean;
   canRedo: boolean;
   historyRevision: number;
+  theme?: ThemeMode;
+  onToggleTheme?: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onBackToDashboard: () => void;
@@ -98,10 +101,14 @@ const SAVE_STATUS_LABEL: Record<SaveStatus, string> = {
 };
 
 const SAVE_STATUS_STYLE: Record<SaveStatus, string> = {
-  saved: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  saving: "border-amber-200 bg-amber-50 text-amber-900",
-  unsaved: "border-stone-300 bg-stone-100 text-stone-700",
-  error: "border-red-300 bg-red-50 text-red-800",
+  saved:
+    "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300",
+  saving:
+    "border-neutral-300 bg-neutral-100 text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300",
+  unsaved:
+    "border-neutral-300 bg-neutral-100 text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300",
+  error:
+    "border-red-300 bg-red-50 text-red-800 dark:border-red-900/70 dark:bg-red-950/50 dark:text-red-300",
 };
 
 function isEditableTextTarget(target: EventTarget | null): boolean {
@@ -145,6 +152,8 @@ export function WorkspaceView({
   canUndo,
   canRedo,
   historyRevision,
+  theme = "light",
+  onToggleTheme,
   onUndo,
   onRedo,
   onBackToDashboard,
@@ -542,9 +551,9 @@ export function WorkspaceView({
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#f5f2ed] text-stone-900 lg:h-screen lg:overflow-hidden">
+    <div className="flex min-h-screen flex-col bg-neutral-100 text-neutral-900 lg:h-screen lg:overflow-hidden dark:bg-neutral-950 dark:text-neutral-100">
       {/* Top Studio Bar */}
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-white px-4 py-2.5">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-neutral-200 bg-white px-4 py-2.5 dark:border-neutral-800 dark:bg-neutral-900">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -552,7 +561,7 @@ export function WorkspaceView({
               flushTextDraft();
               onBackToDashboard();
             }}
-            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 transition hover:bg-stone-100"
+            className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
           >
             Dashboard
           </button>
@@ -567,11 +576,11 @@ export function WorkspaceView({
                 type="text"
                 value={titleDraft}
                 onChange={(event) => setTitleDraft(event.target.value)}
-                className="rounded-md border border-stone-300 px-2.5 py-1 text-sm font-semibold text-stone-900"
+                className="rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-sm font-semibold text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
               />
               <button
                 type="submit"
-                className="rounded-md bg-amber-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-amber-800"
+                className="rounded-md bg-neutral-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
               >
                 Save
               </button>
@@ -581,7 +590,7 @@ export function WorkspaceView({
                   setTitleDraft(project.name);
                   setIsEditingTitle(false);
                 }}
-                className="rounded-md border border-stone-300 px-2.5 py-1 text-xs text-stone-700 hover:bg-stone-100"
+                className="rounded-md border border-neutral-300 px-2.5 py-1 text-xs text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800"
               >
                 Cancel
               </button>
@@ -589,24 +598,28 @@ export function WorkspaceView({
           ) : (
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-sm font-semibold text-stone-900">{project.name}</h1>
+                <h1 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                  {project.name}
+                </h1>
                 <button
                   type="button"
                   onClick={() => {
                     setTitleDraft(project.name);
                     setIsEditingTitle(true);
                   }}
-                  className="rounded border border-stone-200 px-2 py-0.5 text-[11px] font-medium text-stone-600 transition hover:bg-stone-100"
+                  className="rounded border border-neutral-200 px-2 py-0.5 text-[11px] font-medium text-neutral-600 transition hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
                 >
                   Rename
                 </button>
               </div>
-              <p className="text-[11px] text-stone-500">
+              <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
                 {project.constructionMode === "part-based"
                   ? "Part-Based Construction"
                   : "Continuous Pattern"}
                 {" · "}Active target:{" "}
-                <strong className="text-stone-700">{activeTargetLabel}</strong>
+                <strong className="text-neutral-700 dark:text-neutral-200">
+                  {activeTargetLabel}
+                </strong>
               </p>
             </div>
           )}
@@ -620,7 +633,7 @@ export function WorkspaceView({
               disabled={!canUndo}
               title="Undo (Ctrl+Z)"
               aria-label="Undo"
-              className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-800 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-800 transition hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
             >
               ↶ Undo
             </button>
@@ -630,7 +643,7 @@ export function WorkspaceView({
               disabled={!canRedo}
               title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
               aria-label="Redo"
-              className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-800 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-800 transition hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
             >
               ↷ Redo
             </button>
@@ -647,17 +660,18 @@ export function WorkspaceView({
               flushTextDraft();
               void onSaveNow();
             }}
-            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-800 transition hover:bg-stone-100"
+            className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
           >
             Save
           </button>
+          {onToggleTheme && <ThemeToggleButton theme={theme} onToggle={onToggleTheme} compact />}
         </div>
       </header>
 
       {saveError && (
         <div
           role="alert"
-          className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-900"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-900 dark:border-red-900/70 dark:bg-red-950/40 dark:text-red-200"
         >
           <div>
             <span className="font-semibold">Unable to save locally: {saveError.message}</span>{" "}
@@ -666,14 +680,14 @@ export function WorkspaceView({
           <button
             type="button"
             onClick={() => void onSaveNow()}
-            className="rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-800 hover:bg-red-100"
+            className="rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-800 hover:bg-red-100 dark:border-red-800 dark:bg-neutral-900 dark:text-red-200 dark:hover:bg-red-950/70"
           >
             Retry Save
           </button>
         </div>
       )}
 
-      <div className="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900 lg:hidden">
+      <div className="shrink-0 border-b border-neutral-200 bg-neutral-50 px-4 py-1.5 text-xs text-neutral-600 lg:hidden dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-400">
         Desktop workspace recommended for side-by-side 3D studio and pattern editing.
       </div>
 
@@ -715,7 +729,7 @@ export function WorkspaceView({
           {/* Panel Appearance (Warna Benang + Palet Tersimpan) */}
           <section
             aria-label="Appearance controls"
-            className="rounded-xl border border-stone-200 bg-white p-3.5 shadow-2xs"
+            className="rounded-xl border border-neutral-200 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
           >
             <datalist id={YARN_PALETTE_DATALIST_ID}>
               {datalistHexOptions.map((opt) => (
@@ -743,7 +757,7 @@ export function WorkspaceView({
                 onRemovePaletteColor={handleRemovePaletteColor}
               />
             ) : (
-              <p className="text-xs text-stone-600">
+              <p className="text-xs text-neutral-600 dark:text-neutral-400">
                 Select or add a part to customize its yarn color.
               </p>
             )}
@@ -753,7 +767,7 @@ export function WorkspaceView({
           {hasActiveTarget && (
             <section
               aria-label="Safety eyes controls"
-              className="rounded-xl border border-stone-200 bg-white p-3.5 shadow-2xs"
+              className="rounded-xl border border-neutral-200 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
             >
               {project.constructionMode === "continuous" ? (
                 <SafetyEyesControls
@@ -779,7 +793,7 @@ export function WorkspaceView({
           {hasActiveTarget && (
             <section
               aria-label="Stitch marker controls"
-              className="rounded-xl border border-stone-200 bg-white p-3.5 shadow-2xs"
+              className="rounded-xl border border-neutral-200 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
             >
               {project.constructionMode === "continuous" ? (
                 <StitchMarkerControls
@@ -800,7 +814,7 @@ export function WorkspaceView({
           {/* Panel Alat Ukur Tinggi Asli & Kalibrasi Benang (Size & Height Ruler) */}
           <section
             aria-label="Size and height ruler controls"
-            className="rounded-xl border border-stone-200 bg-white p-3.5 shadow-2xs"
+            className="rounded-xl border border-neutral-200 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
           >
             <SizeRulerControls
               config={measurementConfig}
@@ -822,10 +836,10 @@ export function WorkspaceView({
           {activePart && (
             <section
               aria-label="Part transform controls"
-              className="space-y-2.5 rounded-xl border border-stone-200 bg-white p-3.5 shadow-2xs"
+              className="space-y-2.5 rounded-xl border border-neutral-200 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
             >
               <div className="flex items-center justify-between gap-1.5">
-                <h3 className="text-xs font-semibold text-stone-900">
+                <h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
                   Transform · {activePart.name}
                 </h3>
                 <div className="flex items-center gap-1">
@@ -836,8 +850,8 @@ export function WorkspaceView({
                     onClick={handleToggleUpsideDown}
                     className={`rounded border px-2 py-0.5 text-[11px] font-medium transition ${
                       isTransformUpsideDown(activePart.transform)
-                        ? "border-amber-700 bg-amber-700 text-white hover:bg-amber-800"
-                        : "border-stone-200 text-stone-700 hover:bg-stone-100"
+                        ? "border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800 dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
+                        : "border-neutral-200 text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
                     }`}
                   >
                     ⇅ Flip
@@ -845,7 +859,7 @@ export function WorkspaceView({
                   <button
                     type="button"
                     onClick={handleResetTransform}
-                    className="rounded border border-stone-200 px-2 py-0.5 text-[11px] text-stone-600 hover:bg-stone-100"
+                    className="rounded border border-neutral-200 px-2 py-0.5 text-[11px] text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800"
                   >
                     Reset
                   </button>
@@ -856,7 +870,10 @@ export function WorkspaceView({
                 {(["X", "Y", "Z"] as const).map((axisLabel, idx) => {
                   const axisIndex = idx as 0 | 1 | 2;
                   return (
-                    <label key={axisLabel} className="flex flex-col text-[11px] text-stone-600">
+                    <label
+                      key={axisLabel}
+                      className="flex flex-col text-[11px] text-neutral-600 dark:text-neutral-400"
+                    >
                       <span>Pos {axisLabel}</span>
                       <input
                         type="number"
@@ -864,7 +881,7 @@ export function WorkspaceView({
                         aria-label={`${activePart.name} Position ${axisLabel}`}
                         value={activePart.transform.position[axisIndex]}
                         onChange={(event) => handleAxisChange(axisIndex, event.target.value)}
-                        className="mt-0.5 rounded border border-stone-300 bg-white px-1.5 py-1 text-xs text-stone-900"
+                        className="mt-0.5 rounded border border-neutral-300 bg-white px-1.5 py-1 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
                       />
                     </label>
                   );
@@ -878,7 +895,10 @@ export function WorkspaceView({
                     (activePart.transform.rotation[axisIndex] * 180) / Math.PI,
                   );
                   return (
-                    <label key={axisLabel} className="flex flex-col text-[11px] text-stone-600">
+                    <label
+                      key={axisLabel}
+                      className="flex flex-col text-[11px] text-neutral-600 dark:text-neutral-400"
+                    >
                       <span>Rot {axisLabel} (°)</span>
                       <input
                         type="number"
@@ -886,14 +906,14 @@ export function WorkspaceView({
                         aria-label={`${activePart.name} Rotation ${axisLabel}`}
                         value={degValue}
                         onChange={(event) => handleRotationDegChange(axisIndex, event.target.value)}
-                        className="mt-0.5 rounded border border-stone-300 bg-white px-1.5 py-1 text-xs text-stone-900"
+                        className="mt-0.5 rounded border border-neutral-300 bg-white px-1.5 py-1 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
                       />
                     </label>
                   );
                 })}
               </div>
 
-              <label className="flex items-center justify-between gap-2 text-[11px] text-stone-600">
+              <label className="flex items-center justify-between gap-2 text-[11px] text-neutral-600 dark:text-neutral-400">
                 <span>Uniform Scale</span>
                 <input
                   type="number"
@@ -903,7 +923,7 @@ export function WorkspaceView({
                   aria-label={`${activePart.name} Scale`}
                   value={activePart.transform.scale[0]}
                   onChange={(event) => handleUniformScaleChange(event.target.value)}
-                  className="w-20 rounded border border-stone-300 bg-white px-2 py-1 text-xs text-stone-900"
+                  className="w-20 rounded border border-neutral-300 bg-white px-2 py-1 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
                 />
               </label>
             </section>
@@ -913,12 +933,13 @@ export function WorkspaceView({
         {/* Kolom Tengah Terbesar: 3D Studio Viewport */}
         <section
           aria-label="3D preview and appearance"
-          className="flex min-h-0 flex-col rounded-xl border border-stone-200 bg-white p-2.5 shadow-2xs"
+          className="flex min-h-0 flex-col rounded-xl border border-neutral-200 bg-white p-2.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
         >
           <ScenePreviewPanel
             assembly={sceneAssembly}
             activePart={activePart}
             isDraftInvalid={syncState.syncStatus === "invalid"}
+            theme={theme}
             stuffingMode={project.appearance.stuffingMode ?? "auto"}
             onChangeStuffingMode={onUpdateStuffingMode}
             measurement={sceneMeasurement}
@@ -938,9 +959,9 @@ export function WorkspaceView({
         {/* Kolom Kanan: Pattern Editor (Puzzle & Text) */}
         <main
           aria-label="Pattern editor"
-          className="flex min-h-0 flex-col rounded-xl border border-stone-200 bg-white shadow-2xs"
+          className="flex min-h-0 flex-col rounded-xl border border-neutral-200 bg-white shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
         >
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-3.5 py-2.5">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-neutral-200 px-3.5 py-2.5 dark:border-neutral-800">
             <div role="tablist" aria-label="Editor mode" className="flex gap-1">
               <button
                 type="button"
@@ -951,8 +972,8 @@ export function WorkspaceView({
                 onClick={() => handleSwitchEditorMode("puzzle")}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                   editorMode === "puzzle"
-                    ? "bg-amber-700 text-white"
-                    : "text-stone-700 hover:bg-stone-100"
+                    ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
+                    : "text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
                 }`}
               >
                 Puzzle Editor
@@ -966,8 +987,8 @@ export function WorkspaceView({
                 onClick={() => handleSwitchEditorMode("text")}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                   editorMode === "text"
-                    ? "bg-amber-700 text-white"
-                    : "text-stone-700 hover:bg-stone-100"
+                    ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
+                    : "text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
                 }`}
               >
                 Text Editor
@@ -978,12 +999,12 @@ export function WorkspaceView({
                 <button
                   type="button"
                   onClick={handleLoadSampleSphere}
-                  className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 transition hover:bg-amber-100"
+                  className="rounded-lg border border-neutral-300 bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-800 transition hover:bg-neutral-200 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
                 >
                   Load Sample Sphere
                 </button>
               )}
-              <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-[11px] font-medium text-stone-700">
+              <span className="rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-0.5 text-[11px] font-medium text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
                 Target: {activeTargetLabel}
               </span>
             </div>
@@ -991,16 +1012,18 @@ export function WorkspaceView({
 
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             {!hasActiveTarget ? (
-              <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50 p-6 text-center">
-                <h2 className="text-base font-semibold text-stone-900">No Active Part Selected</h2>
-                <p className="mt-1 text-sm text-stone-600">
+              <div className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50 p-6 text-center dark:border-neutral-700 dark:bg-neutral-800/50">
+                <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">
+                  No Active Part Selected
+                </h2>
+                <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
                   Add or select a part in the left panel, or switch to Continuous mode to author a
                   pattern.
                 </p>
               </div>
             ) : editorMode === "puzzle" ? (
               <section id="panel-puzzle" role="tabpanel" aria-labelledby="tab-puzzle">
-                <h2 className="mb-3 text-sm font-semibold text-stone-900">
+                <h2 className="mb-3 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
                   Puzzle Editor · {activeTargetLabel}
                 </h2>
                 <PuzzleEditor
@@ -1012,13 +1035,14 @@ export function WorkspaceView({
               </section>
             ) : (
               <section id="panel-text" role="tabpanel" aria-labelledby="tab-text">
-                <h2 className="mb-3 text-sm font-semibold text-stone-900">
+                <h2 className="mb-3 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
                   Text Editor · {activeTargetLabel}
                 </h2>
                 <TextEditorPanel
                   draftText={syncState.draftText}
                   syncStatus={syncState.syncStatus}
                   diagnostics={activeDiagnostics}
+                  theme={theme}
                   onChange={handleTextChange}
                   onFormatCanonical={handleNormalizeText}
                   onBlurFlush={() => flushTextDraft()}
@@ -1032,7 +1056,7 @@ export function WorkspaceView({
       {/* Slim Bottom Status Bar */}
       <footer
         aria-label="Workspace status"
-        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-stone-200 bg-white px-4 py-1.5 text-[11px] text-stone-600"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-neutral-200 bg-white px-4 py-1.5 text-[11px] text-neutral-600 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-400"
       >
         <span>
           Validation:{" "}

@@ -46,14 +46,18 @@ import {
   type ProjectRepository,
 } from "../modules/storage";
 import {
+  applyThemeToDocument,
   canRedo,
   canUndo,
   createHistory,
+  getInitialTheme,
   pushHistory,
   redoHistory,
   replacePresent,
+  saveThemePreference,
   undoHistory,
   type HistoryState,
+  type ThemeMode,
 } from "../shared";
 
 interface AppProps {
@@ -109,8 +113,21 @@ export function App({ repository }: AppProps) {
   const [historyRevision, setHistoryRevision] = useState(0);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [saveError, setSaveError] = useState<UiStorageError | null>(null);
+  const [theme, setTheme] = useState<ThemeMode>(() => getInitialTheme());
   // Mencegah pemanggilan setState jika komponen sudah unmount saat Promise storage selesai
   const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    applyThemeToDocument(theme);
+  }, [theme]);
+
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next: ThemeMode = prev === "dark" ? "light" : "dark";
+      saveThemePreference(next);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -581,6 +598,8 @@ export function App({ repository }: AppProps) {
         canUndo={canUndo(workspaceHistory)}
         canRedo={canRedo(workspaceHistory)}
         historyRevision={historyRevision}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onBackToDashboard={() => {
@@ -626,6 +645,8 @@ export function App({ repository }: AppProps) {
       isLoading={isLoading}
       storageError={dashboardError}
       corruptedIssues={corruptedIssues}
+      theme={theme}
+      onToggleTheme={handleToggleTheme}
       onCreateProject={handleCreateProject}
       onOpenProject={handleOpenProject}
       onRenameProject={handleRenameProjectFromDashboard}

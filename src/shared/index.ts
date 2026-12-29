@@ -10,3 +10,13 @@ export {
   undoHistory,
   type HistoryState,
 } from "./history";
+export {
+  applyThemeToDocument,
+  clearThemePreference,
+  getInitialTheme,
+  isValidThemeMode,
+  saveThemePreference,
+  THEME_STORAGE_KEY,
+  type ThemeMode,
+} from "./theme";
+export { ThemeToggleButton } from "./ThemeToggleButton";

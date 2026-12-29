@@ -1,8 +1,24 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   :root {
     color-scheme: light;
+    --app-bg: #f5f5f5;
+    --app-fg: #171717;
+    --app-focus: #525252;
+    --crochet-total-fg: #737373;
+    --crochet-total-mismatch-fg: #b45309;
+  }
+
+  :root.dark {
+    color-scheme: dark;
+    --app-bg: #0a0a0a;
+    --app-fg: #f5f5f5;
+    --app-focus: #d4d4d4;
+    --crochet-total-fg: #a3a3a3;
+    --crochet-total-mismatch-fg: #fbbf24;
   }
 
   body {
@@ -14,8 +30,8 @@
       "Segoe UI",
       Roboto,
       sans-serif;
-    background-color: #faf8f5;
-    color: #292524;
+    background-color: var(--app-bg);
+    color: var(--app-fg);
   }
 
   button:focus-visible,
@@ -23,20 +39,20 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #b45309;
+    outline: 2px solid var(--app-focus);
     outline-offset: 2px;
   }
 }
 
 .crochet-inline-total {
-  color: #78716c;
+  color: var(--crochet-total-fg);
   font-weight: 600;
-  opacity: 0.8;
+  opacity: 0.85;
   pointer-events: none;
 }
 
 .crochet-inline-total-mismatch {
-  color: #b45309;
+  color: var(--crochet-total-mismatch-fg);
   font-weight: 600;
   pointer-events: none;
 }

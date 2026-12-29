@@ -5,6 +5,7 @@
  * amigurumi, warna belang per-round, mata safety eyes, dan ukuran tinggi aslinya.
  */
 import { useMemo } from "react";
+import type { ThemeMode } from "../../shared";
 import {
   computeSafetyEyePlacements,
   interpolateRingCenterOffset,
@@ -20,6 +21,7 @@ interface Fallback2DPreviewProps {
   maxVisibleRounds?: number;
   measurement?: SceneMeasurementResult;
   showRuler?: boolean;
+  theme?: ThemeMode;
   onSelectPart?: (partId: string) => void;
 }
 
@@ -209,8 +211,10 @@ export function Fallback2DPreview({
   maxVisibleRounds,
   measurement,
   showRuler = false,
+  theme = "light",
   onSelectPart,
 }: Fallback2DPreviewProps) {
+  const isDarkTheme = theme === "dark";
   const projected = useMemo(() => {
     return parts
       .filter(
@@ -248,10 +252,18 @@ export function Fallback2DPreview({
 
   const ruler = showRuler && measurement?.hasMeasurement ? measurement.rulerOverlay : null;
 
+  const floorStroke = isDarkTheme ? "#404040" : "#d4d4d4";
+  const selectedStroke = isDarkTheme ? "#f5f5f5" : "#262626";
+  const defaultStroke = isDarkTheme ? "#a3a3a3" : "#737373";
+  const bandStroke = isDarkTheme ? "rgba(255, 255, 255, 0.12)" : "rgba(38, 38, 38, 0.14)";
+  const rulerGuideStroke = isDarkTheme ? "#a3a3a3" : "#737373";
+  const rulerBarStroke = isDarkTheme ? "#d4d4d4" : "#404040";
+  const rulerMajorStroke = isDarkTheme ? "#f5f5f5" : "#171717";
+
   return (
     <div
       aria-label="2D fallback silhouette preview"
-      className="flex w-full flex-1 flex-col items-center justify-center overflow-hidden rounded-lg border border-stone-200 bg-[radial-gradient(circle_at_50%_40%,#fbf8f3_0%,#ede5da_100%)] p-3"
+      className="flex w-full flex-1 flex-col items-center justify-center overflow-hidden rounded-lg border border-neutral-200 bg-[radial-gradient(circle_at_50%_40%,#fafafa_0%,#e5e5e5_100%)] p-3 dark:border-neutral-800 dark:bg-[radial-gradient(circle_at_50%_40%,#262626_0%,#141415_100%)]"
     >
       <svg
         viewBox={`${vbX.toFixed(3)} ${vbY.toFixed(3)} ${vbW.toFixed(3)} ${vbH.toFixed(3)}`}
@@ -265,7 +277,7 @@ export function Fallback2DPreview({
           x2={vbX + vbW - 0.1}
           y1={(-minY + 0.04).toFixed(3)}
           y2={(-minY + 0.04).toFixed(3)}
-          stroke="#d6cfc7"
+          stroke={floorStroke}
           strokeWidth={Math.max(0.012, spanY * 0.008)}
         />
 
@@ -296,7 +308,7 @@ export function Fallback2DPreview({
                         key={band.key}
                         points={band.points}
                         fill={band.fill}
-                        stroke="rgba(68, 64, 60, 0.14)"
+                        stroke={bandStroke}
                         strokeWidth={Math.max(0.008, spanY * 0.004)}
                       />
                     ))}
@@ -304,7 +316,7 @@ export function Fallback2DPreview({
                   <path
                     d={part.polygonPath}
                     fill="none"
-                    stroke={isSelected ? "#92400e" : "#78716c"}
+                    stroke={isSelected ? selectedStroke : defaultStroke}
                     strokeWidth={
                       isSelected ? Math.max(0.024, spanY * 0.012) : Math.max(0.014, spanY * 0.007)
                     }
@@ -316,7 +328,7 @@ export function Fallback2DPreview({
                     key={band.key}
                     points={band.points}
                     fill={band.fill}
-                    stroke={isSelected ? "#92400e" : "#78716c"}
+                    stroke={isSelected ? selectedStroke : defaultStroke}
                     strokeWidth={Math.max(0.012, spanY * 0.006)}
                   />
                 ))
@@ -346,7 +358,7 @@ export function Fallback2DPreview({
               x2={ruler.rulerX + 0.06}
               y1={-ruler.minY}
               y2={-ruler.minY}
-              stroke="#d97706"
+              stroke={rulerGuideStroke}
               strokeWidth={Math.max(0.01, spanY * 0.005)}
               strokeDasharray="0.04 0.03"
             />
@@ -355,7 +367,7 @@ export function Fallback2DPreview({
               x2={ruler.rulerX + 0.06}
               y1={-ruler.maxY}
               y2={-ruler.maxY}
-              stroke="#d97706"
+              stroke={rulerGuideStroke}
               strokeWidth={Math.max(0.01, spanY * 0.005)}
               strokeDasharray="0.04 0.03"
             />
@@ -364,7 +376,7 @@ export function Fallback2DPreview({
               x2={ruler.rulerX}
               y1={-ruler.minY}
               y2={-ruler.maxY}
-              stroke="#b45309"
+              stroke={rulerBarStroke}
               strokeWidth={Math.max(0.018, spanY * 0.009)}
             />
             {ruler.ticks.map((tick, idx) => (
@@ -374,7 +386,7 @@ export function Fallback2DPreview({
                 x2={ruler.rulerX + (tick.isMajor ? 0.1 : 0.05)}
                 y1={-tick.y}
                 y2={-tick.y}
-                stroke={tick.isMajor ? "#78350f" : "#d97706"}
+                stroke={tick.isMajor ? rulerMajorStroke : rulerGuideStroke}
                 strokeWidth={Math.max(0.01, spanY * 0.005)}
               />
             ))}
@@ -383,7 +395,7 @@ export function Fallback2DPreview({
       </svg>
 
       {measurement?.hasMeasurement && (
-        <p className="mt-1.5 font-mono text-[11px] font-semibold text-amber-900">
+        <p className="mt-1.5 font-mono text-[11px] font-semibold text-neutral-800 dark:text-neutral-200">
           2D Profile · H {measurement.formattedHeight} · W {measurement.formattedWidth}
         </p>
       )}

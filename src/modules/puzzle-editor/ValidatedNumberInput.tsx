@@ -101,12 +101,12 @@ export function ValidatedNumberInput({
         onKeyDown={handleKeyDown}
         className={`rounded border px-1.5 py-0.5 text-center text-xs font-medium ${
           error
-            ? "border-red-500 bg-red-50 text-red-900"
-            : "border-stone-300 bg-white text-stone-900"
+            ? "border-red-500 bg-red-50 text-red-900 dark:border-red-500 dark:bg-red-950/50 dark:text-red-200"
+            : "border-neutral-300 bg-white text-neutral-900 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-100"
         } ${className}`}
       />
       {error && (
-        <span role="alert" className="mt-0.5 text-[10px] text-red-700">
+        <span role="alert" className="mt-0.5 text-[10px] text-red-700 dark:text-red-400">
           {error}
         </span>
       )}

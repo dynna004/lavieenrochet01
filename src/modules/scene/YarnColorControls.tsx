@@ -66,13 +66,15 @@ export function YarnColorControls({
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <h3 className="text-xs font-semibold text-stone-900">Yarn Color · {targetLabel}</h3>
-            <code className="rounded bg-stone-100 px-1.5 py-0.5 text-[11px] text-stone-700">
+            <h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+              Yarn Color · {targetLabel}
+            </h3>
+            <code className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
               {normalizedColor}
             </code>
           </div>
 
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-stone-700">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-neutral-700 dark:text-neutral-300">
             <span>Custom</span>
             <input
               type="color"
@@ -80,7 +82,7 @@ export function YarnColorControls({
               aria-label={`Custom yarn color for ${targetLabel}`}
               value={normalizedColor}
               onChange={(event) => onChangeColor(event.target.value)}
-              className="h-6 w-8 cursor-pointer rounded border border-stone-300 bg-white p-0.5"
+              className="h-6 w-8 cursor-pointer rounded border border-neutral-300 bg-white p-0.5 dark:border-neutral-700 dark:bg-neutral-800"
             />
           </label>
         </div>
@@ -102,8 +104,8 @@ export function YarnColorControls({
                 onClick={() => onChangeColor(preset.hex)}
                 className={`h-6 w-6 rounded-full border transition ${
                   isSelected
-                    ? "scale-110 border-stone-900 ring-2 ring-amber-600 ring-offset-1"
-                    : "border-stone-300 hover:scale-105"
+                    ? "scale-110 border-neutral-900 ring-2 ring-neutral-500 ring-offset-1 dark:border-neutral-100 dark:ring-neutral-400 dark:ring-offset-neutral-900"
+                    : "border-neutral-300 hover:scale-105 dark:border-neutral-600"
                 }`}
                 style={{ backgroundColor: preset.hex }}
               />
@@ -114,11 +116,13 @@ export function YarnColorControls({
 
       {/* Palet Warna Tersimpan (My Palette) */}
       {onSavePaletteColor && (
-        <div className="space-y-2 border-t border-stone-200/80 pt-2.5">
+        <div className="space-y-2 border-t border-neutral-200/80 pt-2.5 dark:border-neutral-800">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-stone-800">My Palette</span>
-            <span className="text-[10px] text-stone-500">
-              {savedPalette.length} {savedPalette.length === 1 ? "saved" : "saved"}
+            <span className="text-[11px] font-semibold text-neutral-800 dark:text-neutral-200">
+              My Palette
+            </span>
+            <span className="text-[10px] text-neutral-500 dark:text-neutral-400">
+              {savedPalette.length} saved
             </span>
           </div>
 
@@ -132,7 +136,7 @@ export function YarnColorControls({
                 setDraftHex(event.target.value.toLowerCase());
                 setSaveError(null);
               }}
-              className="h-7 w-7 shrink-0 cursor-pointer rounded border border-stone-300 bg-white p-0.5"
+              className="h-7 w-7 shrink-0 cursor-pointer rounded border border-neutral-300 bg-white p-0.5 dark:border-neutral-700 dark:bg-neutral-800"
             />
             <input
               type="text"
@@ -144,25 +148,25 @@ export function YarnColorControls({
                 if (saveError) setSaveError(null);
               }}
               placeholder="Name color (e.g. Pink)"
-              className="min-w-0 flex-1 rounded-md border border-stone-300 bg-white px-2 py-1 text-[11px] text-stone-900 placeholder:text-stone-400 focus:border-amber-600 focus:outline-none"
+              className="min-w-0 flex-1 rounded-md border border-neutral-300 bg-white px-2 py-1 text-[11px] text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-600 focus:outline-none dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:border-neutral-400"
             />
             <button
               type="submit"
               disabled={!draftName.trim()}
-              className="shrink-0 rounded-md border border-amber-700 bg-amber-700 px-2 py-1 text-[11px] font-medium text-white transition hover:bg-amber-800 disabled:cursor-not-allowed disabled:border-stone-300 disabled:bg-stone-200 disabled:text-stone-500"
+              className="shrink-0 rounded-md border border-neutral-900 bg-neutral-900 px-2 py-1 text-[11px] font-medium text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:border-neutral-300 disabled:bg-neutral-200 disabled:text-neutral-500 dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white dark:disabled:border-neutral-700 dark:disabled:bg-neutral-800 dark:disabled:text-neutral-500"
             >
               Save Color
             </button>
           </form>
 
           {saveError && (
-            <p role="alert" className="text-[11px] text-red-700">
+            <p role="alert" className="text-[11px] text-red-700 dark:text-red-400">
               {saveError}
             </p>
           )}
 
           {savedPalette.length === 0 ? (
-            <p className="text-[11px] leading-relaxed text-stone-500">
+            <p className="text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400">
               Mix a color, give it a name, and click Save Color to reuse it anytime.
             </p>
           ) : (
@@ -179,8 +183,8 @@ export function YarnColorControls({
                     key={swatch.id}
                     className={`inline-flex max-w-full items-center gap-1 rounded-full border py-0.5 pr-1 pl-1 text-[11px] transition ${
                       isSelected
-                        ? "border-amber-600 bg-amber-50/90 text-amber-950"
-                        : "border-stone-200 bg-stone-50 text-stone-800 hover:border-stone-300"
+                        ? "border-neutral-800 bg-neutral-200/80 text-neutral-900 dark:border-neutral-400 dark:bg-neutral-700 dark:text-neutral-100"
+                        : "border-neutral-200 bg-neutral-50 text-neutral-800 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:border-neutral-600"
                     }`}
                   >
                     <button
@@ -193,7 +197,7 @@ export function YarnColorControls({
                     >
                       <span
                         aria-hidden="true"
-                        className="h-4 w-4 shrink-0 rounded-full border border-stone-300 shadow-2xs"
+                        className="h-4 w-4 shrink-0 rounded-full border border-neutral-300 shadow-2xs dark:border-neutral-600"
                         style={{ backgroundColor: swatch.hex }}
                       />
                       <span className="truncate font-medium">{swatch.name}</span>
@@ -208,7 +212,7 @@ export function YarnColorControls({
                           : `Copy [${swatch.hex}] for Text Editor`
                       }
                       onClick={() => void handleCopyTag(swatch)}
-                      className="rounded px-1 font-mono text-[10px] text-stone-500 transition hover:bg-stone-200/80 hover:text-stone-900"
+                      className="rounded px-1 font-mono text-[10px] text-neutral-500 transition hover:bg-neutral-200/80 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-700 dark:hover:text-neutral-100"
                     >
                       {isCopied ? "✓" : "#"}
                     </button>
@@ -219,7 +223,7 @@ export function YarnColorControls({
                         aria-label={`Delete saved color ${swatch.name}`}
                         title={`Remove ${swatch.name}`}
                         onClick={() => onRemovePaletteColor(swatch.id)}
-                        className="rounded-full px-1 text-[11px] leading-none text-stone-400 transition hover:bg-red-100 hover:text-red-700"
+                        className="rounded-full px-1 text-[11px] leading-none text-neutral-400 transition hover:bg-red-100 hover:text-red-700 dark:text-neutral-500 dark:hover:bg-red-950/60 dark:hover:text-red-400"
                       >
                         ×
                       </button>

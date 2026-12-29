@@ -5,6 +5,7 @@ import {
   StorageError,
   type ProjectRepository,
 } from "../modules/storage";
+import { clearThemePreference } from "../shared";
 import { App } from "./App";
 
 function createTestRepo(dbName = "app-test-db") {
@@ -179,5 +180,55 @@ describe("App Phase 2 — Project management, parts, and local persistence", () 
       await screen.findByText(/1 stored record could not be loaded safely/),
     ).toBeInTheDocument();
     expect(screen.getByText(/schema version 99/)).toBeInTheDocument();
+  });
+
+  it("toggles between light and dark neutral theme across dashboard and workspace and persists preference", async () => {
+    clearThemePreference();
+    document.documentElement.classList.remove("dark");
+    try {
+      const { factory, dbName, repo } = createTestRepo("theme-toggle-test");
+      const { unmount } = render(<App repository={repo} />);
+
+      expect(await screen.findByText("No projects yet")).toBeInTheDocument();
+      expect(document.documentElement.classList.contains("dark")).toBe(false);
+
+      // Toggle dark mode from dashboard
+      const toDarkBtn = screen.getByRole("button", { name: "Switch to dark mode" });
+      expect(toDarkBtn).toHaveAttribute("aria-pressed", "false");
+      fireEvent.click(toDarkBtn);
+
+      expect(document.documentElement.classList.contains("dark")).toBe(true);
+      expect(document.documentElement.dataset.theme).toBe("dark");
+      expect(screen.getByRole("button", { name: "Switch to light mode" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+
+      // Create & open a project — dark mode persists into workspace and can be toggled back to light
+      fireEvent.click(screen.getByRole("button", { name: "Create New Project" }));
+      fireEvent.change(screen.getByLabelText("Project Name"), { target: { value: "Neutral Bear" } });
+      fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
+      expect(await screen.findByRole("heading", { name: "Neutral Bear" })).toBeInTheDocument();
+
+      expect(document.documentElement.classList.contains("dark")).toBe(true);
+
+      // Simulate reload while dark mode is saved
+      unmount();
+      document.documentElement.classList.remove("dark");
+      const reloadedRepo = new IndexedDbProjectRepository({ dbName, indexedDbFactory: factory });
+      render(<App repository={reloadedRepo} />);
+
+      expect(await screen.findByRole("heading", { name: "Neutral Bear" })).toBeInTheDocument();
+      expect(document.documentElement.classList.contains("dark")).toBe(true);
+
+      // Switch back to light mode
+      fireEvent.click(screen.getByRole("button", { name: "Switch to light mode" }));
+      expect(document.documentElement.classList.contains("dark")).toBe(false);
+      expect(document.documentElement.dataset.theme).toBe("light");
+    } finally {
+      clearThemePreference();
+      document.documentElement.classList.remove("dark");
+      delete document.documentElement.dataset.theme;
+    }
   });
 });

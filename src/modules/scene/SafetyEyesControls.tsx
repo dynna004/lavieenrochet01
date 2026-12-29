@@ -61,8 +61,10 @@ export function SafetyEyesControls({
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h3 className="text-xs font-semibold text-stone-900">Safety Eyes · {targetLabel}</h3>
-          <p className="text-[11px] text-stone-500">
+          <h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+            Safety Eyes · {targetLabel}
+          </h3>
+          <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
             {activeConfig.enabled
               ? `${activeConfig.sizeMm}mm · R${activeConfig.roundNumber} · ${activeConfig.stitchSpacing} st apart`
               : "Attach glossy amigurumi eyes to this part"}
@@ -76,8 +78,8 @@ export function SafetyEyesControls({
           onClick={handleToggle}
           className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
             activeConfig.enabled
-              ? "border-amber-700 bg-amber-700 text-white hover:bg-amber-800"
-              : "border-stone-300 bg-white text-stone-800 hover:bg-stone-100"
+              ? "border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800 dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
+              : "border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
           }`}
         >
           {activeConfig.enabled ? "Eyes On" : "+ Add Eyes"}
@@ -85,12 +87,12 @@ export function SafetyEyesControls({
       </div>
 
       {activeConfig.enabled && (
-        <div className="space-y-2.5 border-t border-stone-100 pt-2.5">
+        <div className="space-y-2.5 border-t border-neutral-100 pt-2.5 dark:border-neutral-800">
           {/* Kontrol Naik / Turun halus (bisa pas di antara dua round, mis. R4.5) */}
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-[11px] text-stone-600">
+            <div className="flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-400">
               <span>Vertical Position (Down / Up)</span>
-              <span className="font-mono text-[10px] font-semibold text-stone-800">
+              <span className="font-mono text-[10px] font-semibold text-neutral-800 dark:text-neutral-200">
                 R{activeConfig.roundNumber}
               </span>
             </div>
@@ -108,7 +110,7 @@ export function SafetyEyesControls({
                     ),
                   })
                 }
-                className="rounded border border-stone-300 bg-white px-2 py-0.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+                className="rounded border border-neutral-300 bg-white px-2 py-0.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
               >
                 ↓
               </button>
@@ -127,7 +129,7 @@ export function SafetyEyesControls({
                   if (!Number.isFinite(parsed)) return;
                   onChange({ ...activeConfig, roundNumber: Number(parsed.toFixed(2)) });
                 }}
-                className="flex-1 accent-amber-700"
+                className="flex-1 accent-neutral-900 dark:accent-neutral-200"
               />
               <button
                 type="button"
@@ -142,7 +144,7 @@ export function SafetyEyesControls({
                     ),
                   })
                 }
-                className="rounded border border-stone-300 bg-white px-2 py-0.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+                className="rounded border border-neutral-300 bg-white px-2 py-0.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
               >
                 ↑
               </button>
@@ -151,7 +153,7 @@ export function SafetyEyesControls({
 
           {/* Input angka Round persis & Jarak antar mata (stitch) */}
           <div className="grid grid-cols-2 gap-2">
-            <label className="flex flex-col text-[11px] text-stone-600">
+            <label className="flex flex-col text-[11px] text-neutral-600 dark:text-neutral-400">
               <span>
                 Round ({minRound}–{maxRound})
               </span>
@@ -167,11 +169,11 @@ export function SafetyEyesControls({
                   if (!Number.isFinite(parsed) || parsed < 1) return;
                   onChange({ ...activeConfig, roundNumber: Number(parsed.toFixed(2)) });
                 }}
-                className="mt-0.5 rounded border border-stone-300 bg-white px-2 py-1 text-xs text-stone-900"
+                className="mt-0.5 rounded border border-neutral-300 bg-white px-2 py-1 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
               />
             </label>
 
-            <label className="flex flex-col text-[11px] text-stone-600">
+            <label className="flex flex-col text-[11px] text-neutral-600 dark:text-neutral-400">
               <span>Spacing ({activeConfig.stitchSpacing} st)</span>
               <input
                 type="range"
@@ -186,14 +188,16 @@ export function SafetyEyesControls({
                     stitchSpacing: Number.parseInt(event.target.value, 10),
                   })
                 }
-                className="mt-2 accent-amber-700"
+                className="mt-2 accent-neutral-900 dark:accent-neutral-200"
               />
             </label>
           </div>
 
           {/* Pilihan ukuran diameter mata (mm) */}
           <div>
-            <span className="text-[11px] text-stone-600">Eye Size (mm)</span>
+            <span className="text-[11px] text-neutral-600 dark:text-neutral-400">
+              Eye Size (mm)
+            </span>
             <div
               role="group"
               aria-label={`${targetLabel} Eye Size`}
@@ -209,8 +213,8 @@ export function SafetyEyesControls({
                     onClick={() => onChange({ ...activeConfig, sizeMm: size })}
                     className={`rounded border py-1 text-[11px] font-medium transition ${
                       isSelected
-                        ? "border-amber-700 bg-amber-50 text-amber-900"
-                        : "border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
+                        ? "border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900"
+                        : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
                     }`}
                   >
                     {size}
@@ -221,10 +225,10 @@ export function SafetyEyesControls({
           </div>
 
           {/* Arah menghadap wajah (derajat) */}
-          <label className="flex flex-col text-[11px] text-stone-600">
+          <label className="flex flex-col text-[11px] text-neutral-600 dark:text-neutral-400">
             <span className="flex items-center justify-between">
               <span>Facing Angle</span>
-              <span className="font-mono text-[10px] text-stone-500">
+              <span className="font-mono text-[10px] text-neutral-500 dark:text-neutral-400">
                 {activeConfig.facingAngleDeg}°
               </span>
             </span>
@@ -241,7 +245,7 @@ export function SafetyEyesControls({
                   facingAngleDeg: Number.parseInt(event.target.value, 10),
                 })
               }
-              className="mt-1 accent-amber-700"
+              className="mt-1 accent-neutral-900 dark:accent-neutral-200"
             />
           </label>
 
@@ -264,8 +268,8 @@ export function SafetyEyesControls({
                     onClick={() => onChange({ ...activeConfig, color: preset.hex })}
                     className={`h-5 w-5 rounded-full border transition ${
                       isActive
-                        ? "scale-110 border-amber-700 ring-2 ring-amber-400"
-                        : "border-stone-300 hover:scale-105"
+                        ? "scale-110 border-neutral-900 ring-2 ring-neutral-500 dark:border-neutral-100 dark:ring-neutral-400"
+                        : "border-neutral-300 hover:scale-105 dark:border-neutral-600"
                     }`}
                     style={{ backgroundColor: preset.hex }}
                   />
@@ -280,7 +284,7 @@ export function SafetyEyesControls({
               onChange={(event) =>
                 onChange({ ...activeConfig, color: event.target.value.toLowerCase() })
               }
-              className="h-6 w-8 cursor-pointer rounded border border-stone-300 bg-white p-0.5"
+              className="h-6 w-8 cursor-pointer rounded border border-neutral-300 bg-white p-0.5 dark:border-neutral-700 dark:bg-neutral-800"
             />
           </div>
         </div>

@@ -70,10 +70,10 @@ export function StitchMarkerControls({ targetLabel, config, onChange }: StitchMa
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h3 className="text-xs font-semibold text-stone-900">
+          <h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
             Stitch Marker (BOR) · {targetLabel}
           </h3>
-          <p className="text-[11px] text-stone-500">
+          <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
             {isExpanded
               ? `${activeConfig.startAngleDeg}° · ${formatDriftLabel(activeConfig.spiralDriftStitches)}`
               : "Mark stitch #1 & adjust spiral shift"}
@@ -87,8 +87,8 @@ export function StitchMarkerControls({ targetLabel, config, onChange }: StitchMa
           onClick={handleToggleMarker}
           className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
             activeConfig.showMarker
-              ? "border-amber-700 bg-amber-700 text-white hover:bg-amber-800"
-              : "border-stone-300 bg-white text-stone-800 hover:bg-stone-100"
+              ? "border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800 dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
+              : "border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
           }`}
         >
           {activeConfig.showMarker ? "Marker On" : "Show Marker"}
@@ -96,13 +96,13 @@ export function StitchMarkerControls({ targetLabel, config, onChange }: StitchMa
       </div>
 
       {isExpanded && (
-        <div className="space-y-2.5 border-t border-stone-100 pt-2.5">
+        <div className="space-y-2.5 border-t border-neutral-100 pt-2.5 dark:border-neutral-800">
           {/* Pengaturan Sudut Mulai Round (Start Angle) */}
           <div className="space-y-1">
-            <label className="flex flex-col text-[11px] text-stone-600">
+            <label className="flex flex-col text-[11px] text-neutral-600 dark:text-neutral-400">
               <span className="flex items-center justify-between">
                 <span>Start Angle (Stitch #1)</span>
-                <span className="font-mono text-[10px] font-semibold text-stone-800">
+                <span className="font-mono text-[10px] font-semibold text-neutral-800 dark:text-neutral-200">
                   {activeConfig.startAngleDeg}°
                 </span>
               </span>
@@ -118,7 +118,7 @@ export function StitchMarkerControls({ targetLabel, config, onChange }: StitchMa
                   if (!Number.isFinite(parsed)) return;
                   onChange({ ...activeConfig, startAngleDeg: parsed });
                 }}
-                className="mt-1 accent-amber-700"
+                className="mt-1 accent-neutral-900 dark:accent-neutral-200"
               />
             </label>
             <div
@@ -136,8 +136,8 @@ export function StitchMarkerControls({ targetLabel, config, onChange }: StitchMa
                     onClick={() => onChange({ ...activeConfig, startAngleDeg: preset.value })}
                     className={`rounded border py-0.5 text-[10px] font-medium transition ${
                       isSelected
-                        ? "border-amber-700 bg-amber-50 text-amber-900"
-                        : "border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
+                        ? "border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900"
+                        : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
                     }`}
                   >
                     {preset.label}
@@ -149,10 +149,10 @@ export function StitchMarkerControls({ targetLabel, config, onChange }: StitchMa
 
           {/* Pengaturan Geser Spiral per Round (Spiral Drift) */}
           <div className="space-y-1">
-            <label className="flex flex-col text-[11px] text-stone-600">
+            <label className="flex flex-col text-[11px] text-neutral-600 dark:text-neutral-400">
               <span className="flex items-center justify-between">
                 <span>Spiral Drift / Round</span>
-                <span className="font-mono text-[10px] font-semibold text-stone-800">
+                <span className="font-mono text-[10px] font-semibold text-neutral-800 dark:text-neutral-200">
                   {formatDriftLabel(activeConfig.spiralDriftStitches)}
                 </span>
               </span>
@@ -168,7 +168,7 @@ export function StitchMarkerControls({ targetLabel, config, onChange }: StitchMa
                   if (!Number.isFinite(parsed)) return;
                   onChange({ ...activeConfig, spiralDriftStitches: Number(parsed.toFixed(2)) });
                 }}
-                className="mt-1 accent-amber-700"
+                className="mt-1 accent-neutral-900 dark:accent-neutral-200"
               />
             </label>
             <div
@@ -186,8 +186,8 @@ export function StitchMarkerControls({ targetLabel, config, onChange }: StitchMa
                     onClick={() => onChange({ ...activeConfig, spiralDriftStitches: preset.value })}
                     className={`rounded border py-0.5 text-[10px] font-medium transition ${
                       isSelected
-                        ? "border-amber-700 bg-amber-50 text-amber-900"
-                        : "border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
+                        ? "border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900"
+                        : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
                     }`}
                   >
                     {preset.label}
@@ -213,8 +213,8 @@ export function StitchMarkerControls({ targetLabel, config, onChange }: StitchMa
                     onClick={() => onChange({ ...activeConfig, markerColor: preset.hex })}
                     className={`h-5 w-5 rounded-full border transition ${
                       isSelected
-                        ? "scale-110 border-stone-900 ring-2 ring-amber-400"
-                        : "border-stone-300 hover:scale-105"
+                        ? "scale-110 border-neutral-900 ring-2 ring-neutral-500 dark:border-neutral-100 dark:ring-neutral-400"
+                        : "border-neutral-300 hover:scale-105 dark:border-neutral-600"
                     }`}
                     style={{ backgroundColor: preset.hex }}
                   />
@@ -225,7 +225,7 @@ export function StitchMarkerControls({ targetLabel, config, onChange }: StitchMa
                 aria-label={`${targetLabel} custom marker color`}
                 value={activeConfig.markerColor}
                 onChange={(event) => onChange({ ...activeConfig, markerColor: event.target.value })}
-                className="h-5 w-6 cursor-pointer rounded border border-stone-300 bg-white p-0"
+                className="h-5 w-6 cursor-pointer rounded border border-neutral-300 bg-white p-0 dark:border-neutral-700 dark:bg-neutral-800"
               />
             </div>
 
@@ -233,7 +233,7 @@ export function StitchMarkerControls({ targetLabel, config, onChange }: StitchMa
               <button
                 type="button"
                 onClick={handleReset}
-                className="rounded border border-stone-200 px-2 py-0.5 text-[10px] font-medium text-stone-600 hover:bg-stone-100"
+                className="rounded border border-neutral-200 px-2 py-0.5 text-[10px] font-medium text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
               >
                 Reset
               </button>

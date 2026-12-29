@@ -13,6 +13,7 @@ import { ContactShadows, OrbitControls } from "@react-three/drei";
 import { Canvas, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import * as THREE from "three";
+import type { ThemeMode } from "../../shared";
 import {
   computeSafetyEyePlacements,
   computeStitchMarkerPlacements,
@@ -36,6 +37,7 @@ interface ThreeAmigurumiCanvasProps {
   parts: ScenePartRenderItem[];
   activePartId: string | null;
   renderMode: RenderStyleMode;
+  theme?: ThemeMode;
   maxVisibleRounds?: number;
   rulerOverlay?: HeightRulerOverlayData | null;
   resetCameraSignal: number;
@@ -299,6 +301,7 @@ interface AmigurumiPartMeshProps {
   part: ScenePartRenderItem;
   isSelected: boolean;
   renderMode: RenderStyleMode;
+  isDarkTheme: boolean;
   maxVisibleRounds?: number;
   sharedStitchGeometry: THREE.BufferGeometry;
   sharedExposedLoopGeometry: THREE.BufferGeometry;
@@ -439,6 +442,7 @@ function AmigurumiPartMesh({
   part,
   isSelected,
   renderMode,
+  isDarkTheme,
   maxVisibleRounds,
   sharedStitchGeometry,
   sharedExposedLoopGeometry,
@@ -716,6 +720,8 @@ function AmigurumiPartMesh({
     }
   };
 
+  const selectionEmissive = isDarkTheme ? "#a3a3a3" : "#525252";
+
   return (
     <group
       position={part.transform.position}
@@ -734,7 +740,7 @@ function AmigurumiPartMesh({
             roughness={0.92}
             metalness={0.02}
             side={THREE.DoubleSide}
-            emissive={isSelected ? "#92400e" : "#000000"}
+            emissive={isSelected ? selectionEmissive : "#000000"}
             emissiveIntensity={isSelected ? 0.08 : 0}
           />
         </mesh>
@@ -754,7 +760,7 @@ function AmigurumiPartMesh({
             bumpScale={0.032}
             roughness={0.9}
             metalness={0.02}
-            emissive={isSelected ? "#92400e" : "#000000"}
+            emissive={isSelected ? selectionEmissive : "#000000"}
             emissiveIntensity={isSelected ? 0.12 : 0}
           />
         </instancedMesh>
@@ -774,7 +780,7 @@ function AmigurumiPartMesh({
             bumpScale={0.028}
             roughness={0.88}
             metalness={0.02}
-            emissive={isSelected ? "#92400e" : "#000000"}
+            emissive={isSelected ? selectionEmissive : "#000000"}
             emissiveIntensity={isSelected ? 0.1 : 0}
           />
         </instancedMesh>
@@ -797,7 +803,13 @@ function AmigurumiPartMesh({
  * - Garis bantu horizontal tipis di puncak & dasar mengarah ke sumbu tengah model.
  * - Garis skala (ticks) mayor & minor terkalibrasi terhadap satuan fisik asli (cm / mm / in).
  */
-function HeightRuler3D({ overlay }: { overlay: HeightRulerOverlayData }) {
+function HeightRuler3D({
+  overlay,
+  isDarkTheme,
+}: {
+  overlay: HeightRulerOverlayData;
+  isDarkTheme: boolean;
+}) {
   const spanY = Math.max(0.01, overlay.maxY - overlay.minY);
   const midY = (overlay.minY + overlay.maxY) / 2;
   const guideEndX = overlay.rulerX + 0.06;
@@ -805,12 +817,16 @@ function HeightRuler3D({ overlay }: { overlay: HeightRulerOverlayData }) {
   const guideMidX = (overlay.guideStartX + guideEndX) / 2;
   const arrowHeight = Math.min(0.075, spanY * 0.22);
 
+  const primaryColor = isDarkTheme ? "#d4d4d4" : "#404040";
+  const accentColor = isDarkTheme ? "#f5f5f5" : "#262626";
+  const guideColor = isDarkTheme ? "#a3a3a3" : "#737373";
+
   return (
     <group name="amigurumi-height-ruler">
       {/* Batang penggaris vertikal utama */}
       <mesh position={[overlay.rulerX, midY, overlay.rulerZ]}>
         <cylinderGeometry args={[0.011, 0.011, spanY, 10]} />
-        <meshStandardMaterial color="#b45309" roughness={0.35} metalness={0.15} />
+        <meshStandardMaterial color={primaryColor} roughness={0.35} metalness={0.15} />
       </mesh>
 
       {/* Ujung panah batas atas & batas bawah */}
@@ -818,14 +834,14 @@ function HeightRuler3D({ overlay }: { overlay: HeightRulerOverlayData }) {
         <>
           <mesh position={[overlay.rulerX, overlay.maxY - arrowHeight / 2, overlay.rulerZ]}>
             <coneGeometry args={[0.026, arrowHeight, 12]} />
-            <meshStandardMaterial color="#92400e" roughness={0.3} metalness={0.15} />
+            <meshStandardMaterial color={accentColor} roughness={0.3} metalness={0.15} />
           </mesh>
           <mesh
             position={[overlay.rulerX, overlay.minY + arrowHeight / 2, overlay.rulerZ]}
             rotation={[Math.PI, 0, 0]}
           >
             <coneGeometry args={[0.026, arrowHeight, 12]} />
-            <meshStandardMaterial color="#92400e" roughness={0.3} metalness={0.15} />
+            <meshStandardMaterial color={accentColor} roughness={0.3} metalness={0.15} />
           </mesh>
         </>
       )}
@@ -833,11 +849,11 @@ function HeightRuler3D({ overlay }: { overlay: HeightRulerOverlayData }) {
       {/* Garis bantu horizontal batas bawah & atas dari sumbu model menuju penggaris */}
       <mesh position={[guideMidX, overlay.minY, overlay.rulerZ]}>
         <boxGeometry args={[guideLen, 0.008, 0.008]} />
-        <meshStandardMaterial color="#d97706" transparent opacity={0.78} roughness={0.4} />
+        <meshStandardMaterial color={guideColor} transparent opacity={0.78} roughness={0.4} />
       </mesh>
       <mesh position={[guideMidX, overlay.maxY, overlay.rulerZ]}>
         <boxGeometry args={[guideLen, 0.008, 0.008]} />
-        <meshStandardMaterial color="#d97706" transparent opacity={0.78} roughness={0.4} />
+        <meshStandardMaterial color={guideColor} transparent opacity={0.78} roughness={0.4} />
       </mesh>
 
       {/* Garis skala (tick marks) terkalibrasi cm / in sepanjang batang penggaris */}
@@ -851,7 +867,7 @@ function HeightRuler3D({ overlay }: { overlay: HeightRulerOverlayData }) {
           >
             <boxGeometry args={[tickWidth, tickThickness, tickThickness]} />
             <meshStandardMaterial
-              color={tick.isMajor ? "#78350f" : "#d97706"}
+              color={tick.isMajor ? accentColor : guideColor}
               roughness={0.35}
               metalness={0.1}
             />
@@ -964,11 +980,13 @@ export function ThreeAmigurumiCanvas({
   parts,
   activePartId,
   renderMode,
+  theme = "light",
   maxVisibleRounds,
   rulerOverlay,
   resetCameraSignal,
   onSelectPart,
 }: ThreeAmigurumiCanvasProps) {
+  const isDarkTheme = theme === "dark";
   const [isContextLost, setIsContextLost] = useState(false);
   const sharedStitchGeometry = useMemo(() => createCrochetVStitchGeometry(), []);
   const sharedExposedLoopGeometry = useMemo(() => createExposedLoopRidgeGeometry(), []);
@@ -1000,13 +1018,13 @@ export function ThreeAmigurumiCanvas({
     .join("|");
 
   return (
-    <div className="relative h-full min-h-[460px] w-full overflow-hidden rounded-xl border border-stone-200/80 bg-[radial-gradient(circle_at_50%_35%,#fbf8f3_0%,#ede5da_100%)]">
+    <div className="relative h-full min-h-[460px] w-full overflow-hidden rounded-xl border border-neutral-200/80 bg-[radial-gradient(circle_at_50%_35%,#fafafa_0%,#e5e5e5_100%)] dark:border-neutral-800 dark:bg-[radial-gradient(circle_at_50%_35%,#262626_0%,#141415_100%)]">
       {isContextLost && (
         <div
           role="status"
           className="pointer-events-none absolute inset-x-3 bottom-14 z-20 flex justify-center"
         >
-          <span className="rounded-lg border border-amber-300 bg-amber-50/95 px-3 py-1 text-[11px] font-medium text-amber-950 shadow-xs">
+          <span className="rounded-lg border border-amber-300 bg-amber-50/95 px-3 py-1 text-[11px] font-medium text-amber-950 shadow-xs dark:border-amber-800/70 dark:bg-amber-950/80 dark:text-amber-200">
             WebGL GPU context temporarily paused — attempting automatic recovery...
           </span>
         </div>
@@ -1018,18 +1036,20 @@ export function ThreeAmigurumiCanvas({
         gl={createResilientWebGLRenderer}
       >
         <WebGLContextGuard onContextLostChange={setIsContextLost} />
-        {/* Pencahayaan studio 3-titik hangat agar setiap simpul V-stitch menonjol lembut */}
-        <hemisphereLight args={["#fffaf0", "#d6ccc2", 0.9]} />
+        {/* Pencahayaan studio 3-titik netral agar warna benang tampil akurat di mode terang maupun gelap */}
+        <hemisphereLight
+          args={[isDarkTheme ? "#f5f5f5" : "#ffffff", isDarkTheme ? "#404040" : "#d4d4d4", isDarkTheme ? 1.0 : 0.92]}
+        />
         <directionalLight
           position={[4, 6.5, 5]}
           intensity={1.15}
-          color="#fff7ed"
+          color="#ffffff"
           castShadow
           shadow-mapSize-width={512}
           shadow-mapSize-height={512}
         />
-        <directionalLight position={[-4.5, 2.5, -4]} intensity={0.45} color="#e0f2fe" />
-        <directionalLight position={[0, -3, 3]} intensity={0.25} color="#fde68a" />
+        <directionalLight position={[-4.5, 2.5, -4]} intensity={0.45} color="#f5f5f5" />
+        <directionalLight position={[0, -3, 3]} intensity={0.25} color="#e5e5e5" />
 
         {renderableParts.map((part) => (
           <AmigurumiPartMesh
@@ -1037,6 +1057,7 @@ export function ThreeAmigurumiCanvas({
             part={part}
             isSelected={part.id === activePartId}
             renderMode={renderMode}
+            isDarkTheme={isDarkTheme}
             maxVisibleRounds={maxVisibleRounds}
             sharedStitchGeometry={sharedStitchGeometry}
             sharedExposedLoopGeometry={sharedExposedLoopGeometry}
@@ -1046,21 +1067,25 @@ export function ThreeAmigurumiCanvas({
         ))}
 
         {/* Penggaris tinggi 3D terkalibrasi (cm / mm / in) saat mode Ruler aktif */}
-        {rulerOverlay && <HeightRuler3D overlay={rulerOverlay} />}
+        {rulerOverlay && <HeightRuler3D overlay={rulerOverlay} isDarkTheme={isDarkTheme} />}
 
         {/* Bayangan kontak lembut di lantai studio — dibake 1x per perubahan bentuk agar hemat GPU */}
         <ContactShadows
-          key={shadowBakeKey}
+          key={`${shadowBakeKey}:${theme}`}
           position={[0, -1.25, 0]}
-          opacity={0.35}
+          opacity={isDarkTheme ? 0.5 : 0.28}
           scale={7}
           blur={2.4}
           far={4}
           frames={1}
           resolution={256}
-          color="#574a3e"
+          color={isDarkTheme ? "#000000" : "#262626"}
         />
-        <gridHelper args={[9, 18, "#d6cfc7", "#e6dfd7"]} position={[0, -1.26, 0]} />
+        <gridHelper
+          key={`grid-${theme}`}
+          args={[9, 18, isDarkTheme ? "#3f3f46" : "#c7c7cc", isDarkTheme ? "#27272a" : "#dedee2"]}
+          position={[0, -1.26, 0]}
+        />
 
         <CameraRig resetCameraSignal={resetCameraSignal} />
       </Canvas>

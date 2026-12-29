@@ -146,8 +146,10 @@ export function SizeRulerControls({
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h3 className="text-xs font-semibold text-stone-900">Size &amp; Height Ruler</h3>
-          <p className="text-[11px] text-stone-500">
+          <h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+            Size &amp; Height Ruler
+          </h3>
+          <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
             {measurement.hasMeasurement
               ? `Height: ${measurement.formattedHeight} · W ${measurement.formattedWidth}`
               : "Measure real-world height (cm / mm / in)"}
@@ -161,8 +163,8 @@ export function SizeRulerControls({
           onClick={handleToggleRuler}
           className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
             activeConfig.showRuler
-              ? "border-amber-700 bg-amber-700 text-white hover:bg-amber-800"
-              : "border-stone-300 bg-white text-stone-800 hover:bg-stone-100"
+              ? "border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800 dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
+              : "border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
           }`}
         >
           {activeConfig.showRuler ? "Ruler On" : "Show Ruler"}
@@ -170,36 +172,36 @@ export function SizeRulerControls({
       </div>
 
       {isExpanded && (
-        <div className="space-y-2.5 border-t border-stone-100 pt-2.5">
+        <div className="space-y-2.5 border-t border-neutral-100 pt-2.5 dark:border-neutral-800">
           {/* Ringkasan Dimensi Fisik (Tinggi, Lebar, Kedalaman) */}
-          <div className="rounded-lg border border-amber-200/80 bg-amber-50/60 p-2.5">
+          <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-2.5 dark:border-neutral-700 dark:bg-neutral-800/70">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[11px] font-medium text-stone-600">
+              <span className="text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
                 Est. Height
                 {measurement.roundRangeLabel ? ` (${measurement.roundRangeLabel})` : ""}
               </span>
               <span
                 aria-label="Estimated real-world height"
-                className="font-mono text-base font-bold text-amber-900"
+                className="font-mono text-base font-bold text-neutral-900 dark:text-neutral-100"
               >
                 {measurement.hasMeasurement ? measurement.formattedHeight : "—"}
               </span>
             </div>
-            <div className="mt-1.5 flex items-center justify-between text-[11px] text-stone-600">
+            <div className="mt-1.5 flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-400">
               <span>
                 Width:{" "}
-                <strong className="font-mono text-stone-800">
+                <strong className="font-mono text-neutral-800 dark:text-neutral-200">
                   {measurement.hasMeasurement ? measurement.formattedWidth : "—"}
                 </strong>
               </span>
               <span>
                 Depth:{" "}
-                <strong className="font-mono text-stone-800">
+                <strong className="font-mono text-neutral-800 dark:text-neutral-200">
                   {measurement.hasMeasurement ? measurement.formattedDepth : "—"}
                 </strong>
               </span>
             </div>
-            <p className="mt-1 text-[10px] text-stone-500">
+            <p className="mt-1 text-[10px] text-neutral-500 dark:text-neutral-400">
               Target: {measurement.targetLabel} · {measurement.rowsPer10Cm} rows / 10 cm
             </p>
           </div>
@@ -221,8 +223,8 @@ export function SizeRulerControls({
                     onClick={() => handleUnitChange(opt.value)}
                     className={`rounded border py-0.5 text-[11px] font-medium transition ${
                       isSelected
-                        ? "border-amber-700 bg-amber-50 text-amber-900"
-                        : "border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
+                        ? "border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900"
+                        : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
                     }`}
                   >
                     {opt.label}
@@ -243,8 +245,8 @@ export function SizeRulerControls({
                   onClick={() => handleScopeChange("assembly")}
                   className={`rounded border py-0.5 text-[10px] font-medium transition ${
                     activeConfig.scope === "assembly"
-                      ? "border-amber-700 bg-amber-50 text-amber-900"
-                      : "border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
+                      ? "border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900"
+                      : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
                   }`}
                 >
                   All Parts
@@ -255,8 +257,8 @@ export function SizeRulerControls({
                   onClick={() => handleScopeChange("active-part")}
                   className={`rounded border py-0.5 text-[10px] font-medium transition ${
                     activeConfig.scope === "active-part"
-                      ? "border-amber-700 bg-amber-50 text-amber-900"
-                      : "border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
+                      ? "border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900"
+                      : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
                   }`}
                 >
                   Active
@@ -268,20 +270,20 @@ export function SizeRulerControls({
           {/* Ukur Rentang Antar-Round (mis. R1–R9 kepala saja vs R1–R20 total) */}
           {canSelectRoundRange && availableRounds.length > 1 && (
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-stone-600">
+              <div className="flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-400">
                 <span>Measure Round Range</span>
                 {hasCustomRange && (
                   <button
                     type="button"
                     onClick={() => onChangeRoundRange(null, null)}
-                    className="rounded border border-stone-200 px-1.5 py-0.5 text-[10px] font-medium text-stone-600 hover:bg-stone-100"
+                    className="rounded border border-neutral-200 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
                   >
                     Full
                   </button>
                 )}
               </div>
               <div className="grid grid-cols-2 gap-1.5">
-                <label className="flex flex-col text-[10px] text-stone-500">
+                <label className="flex flex-col text-[10px] text-neutral-500 dark:text-neutral-400">
                   <span>From</span>
                   <select
                     aria-label="Measure from round"
@@ -290,7 +292,7 @@ export function SizeRulerControls({
                       const nextFrom = Number.parseInt(event.target.value, 10);
                       onChangeRoundRange(nextFrom, Math.max(nextFrom, effectiveTo));
                     }}
-                    className="mt-0.5 rounded border border-stone-300 bg-white px-1.5 py-1 text-xs text-stone-900"
+                    className="mt-0.5 rounded border border-neutral-300 bg-white px-1.5 py-1 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
                   >
                     {availableRounds.map((r) => (
                       <option key={r} value={r}>
@@ -299,7 +301,7 @@ export function SizeRulerControls({
                     ))}
                   </select>
                 </label>
-                <label className="flex flex-col text-[10px] text-stone-500">
+                <label className="flex flex-col text-[10px] text-neutral-500 dark:text-neutral-400">
                   <span>To</span>
                   <select
                     aria-label="Measure to round"
@@ -308,7 +310,7 @@ export function SizeRulerControls({
                       const nextTo = Number.parseInt(event.target.value, 10);
                       onChangeRoundRange(Math.min(effectiveFrom, nextTo), nextTo);
                     }}
-                    className="mt-0.5 rounded border border-stone-300 bg-white px-1.5 py-1 text-xs text-stone-900"
+                    className="mt-0.5 rounded border border-neutral-300 bg-white px-1.5 py-1 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
                   >
                     {availableRounds.map((r) => (
                       <option key={r} value={r}>
@@ -323,7 +325,7 @@ export function SizeRulerControls({
 
           {/* Preset Ketebalan Benang & Ukuran Hakpen */}
           <div className="space-y-1">
-            <label className="flex flex-col text-[11px] text-stone-600">
+            <label className="flex flex-col text-[11px] text-neutral-600 dark:text-neutral-400">
               <span>Yarn / Hook Gauge Preset</span>
               <select
                 aria-label="Yarn gauge preset"
@@ -339,7 +341,7 @@ export function SizeRulerControls({
                   });
                   setCalibrationFeedback(null);
                 }}
-                className="mt-0.5 rounded border border-stone-300 bg-white px-2 py-1 text-xs text-stone-900"
+                className="mt-0.5 rounded border border-neutral-300 bg-white px-2 py-1 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
               >
                 {YARN_GAUGE_PRESETS.map((preset) => (
                   <option key={preset.id} value={preset.id}>
@@ -356,10 +358,10 @@ export function SizeRulerControls({
           </div>
 
           {/* Slider Tinggi 1 SC (mm) */}
-          <label className="flex flex-col text-[11px] text-stone-600">
+          <label className="flex flex-col text-[11px] text-neutral-600 dark:text-neutral-400">
             <span className="flex items-center justify-between">
               <span>1 SC Height</span>
-              <span className="font-mono text-[10px] font-semibold text-stone-800">
+              <span className="font-mono text-[10px] font-semibold text-neutral-800 dark:text-neutral-200">
                 {activeConfig.scHeightMm.toFixed(2)} mm
               </span>
             </span>
@@ -379,14 +381,14 @@ export function SizeRulerControls({
                 });
                 setCalibrationFeedback(null);
               }}
-              className="mt-1 accent-amber-700"
+              className="mt-1 accent-neutral-900 dark:accent-neutral-200"
             />
           </label>
 
           {/* Kalibrasi Langsung dari Tinggi Rajutan Asli */}
           {measurement.hasMeasurement && (
             <form onSubmit={handleApplyCalibration} className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-stone-600">
+              <div className="flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-400">
                 <label htmlFor="calibrate-real-height">
                   Calibrate Current Height ({activeConfig.unit})
                 </label>
@@ -394,7 +396,7 @@ export function SizeRulerControls({
                   <button
                     type="button"
                     onClick={handleResetGauge}
-                    className="rounded border border-stone-200 px-1.5 py-0.5 text-[10px] font-medium text-stone-600 hover:bg-stone-100"
+                    className="rounded border border-neutral-200 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
                   >
                     Reset 4.2cm Ref
                   </button>
@@ -409,22 +411,26 @@ export function SizeRulerControls({
                   aria-label="Calibrate actual height"
                   value={calibrationDraft}
                   onChange={(event) => setCalibrationDraft(event.target.value)}
-                  className="min-w-0 flex-1 rounded border border-stone-300 bg-white px-2 py-1 text-xs text-stone-900"
+                  className="min-w-0 flex-1 rounded border border-neutral-300 bg-white px-2 py-1 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
                 />
                 <button
                   type="submit"
-                  className="shrink-0 rounded border border-amber-700 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900 transition hover:bg-amber-100"
+                  className="shrink-0 rounded border border-neutral-900 bg-neutral-900 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-neutral-800 dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
                 >
                   Apply
                 </button>
               </div>
               {calibrationFeedback && (
-                <p className="text-[10px] font-medium text-emerald-800">{calibrationFeedback}</p>
+                <p className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+                  {calibrationFeedback}
+                </p>
               )}
             </form>
           )}
 
-          <p className="text-[10px] leading-snug text-stone-500">{measurement.disclaimer}</p>
+          <p className="text-[10px] leading-snug text-neutral-500 dark:text-neutral-400">
+            {measurement.disclaimer}
+          </p>
         </div>
       )}
     </div>
