@@ -59,7 +59,17 @@ function projectPartTo2D(
   }
 
   const [tx, ty] = part.transform.position;
+  const [, , rz] = part.transform.rotation;
   const [sx, sy] = part.transform.scale;
+  const cosZ = Math.cos(rz);
+  const sinZ = Math.sin(rz);
+  const toWorld2D = (lx: number, ly: number): [number, number] => {
+    const scaledX = lx * sx;
+    const scaledY = ly * sy;
+    const wx = scaledX * cosZ - scaledY * sinZ + tx;
+    const wy = scaledX * sinZ + scaledY * cosZ + ty;
+    return [wx, wy];
+  };
   const isChain = part.geometry.shapeClassification === "chain";
   const isFlat = part.geometry.shapeClassification === "flat-sheet";
   const workingRings = isChain ? rings : rings.filter((ring) => !ring.isChainOnly);
@@ -85,15 +95,17 @@ function projectPartTo2D(
   if (isFlat || isChain) {
     const halfH = isChain ? 0.055 : 0.095;
     workingRings.forEach((ring, idx) => {
-      const y0 = (ring.y - halfH) * sy + ty;
-      const y1 = (ring.y + halfH) * sy + ty;
-      const x0 = -ring.radius * sx + tx;
-      const x1 = ring.radius * sx + tx;
-      track(x0, y0);
-      track(x1, y1);
+      const [p0x, p0y] = toWorld2D(-ring.radius, ring.y - halfH);
+      const [p1x, p1y] = toWorld2D(ring.radius, ring.y - halfH);
+      const [p2x, p2y] = toWorld2D(ring.radius, ring.y + halfH);
+      const [p3x, p3y] = toWorld2D(-ring.radius, ring.y + halfH);
+      track(p0x, p0y);
+      track(p1x, p1y);
+      track(p2x, p2y);
+      track(p3x, p3y);
       bands.push({
         key: `${part.id}-row-${idx}`,
-        points: `${x0.toFixed(3)},${(-y0).toFixed(3)} ${x1.toFixed(3)},${(-y0).toFixed(3)} ${x1.toFixed(3)},${(-y1).toFixed(3)} ${x0.toFixed(3)},${(-y1).toFixed(3)}`,
+        points: `${p0x.toFixed(3)},${(-p0y).toFixed(3)} ${p1x.toFixed(3)},${(-p1y).toFixed(3)} ${p2x.toFixed(3)},${(-p2y).toFixed(3)} ${p3x.toFixed(3)},${(-p3y).toFixed(3)}`,
         fill: ring.color ?? part.color,
       });
     });
@@ -107,13 +119,12 @@ function projectPartTo2D(
         const [cx] = interpolateRingCenterOffset(workingRings, y);
         const [ovalX] = interpolateRingOvalScale(workingRings, y);
         const rx = r * ovalX;
-        const wxRight = (cx + rx) * sx + tx;
-        const wxLeft = (cx - rx) * sx + tx;
-        const wy = y * sy + ty;
-        track(wxLeft, wy);
-        track(wxRight, wy);
-        rightSide.push([wxRight, -wy]);
-        leftSide.push([wxLeft, -wy]);
+        const [wxRight, wyRight] = toWorld2D(cx + rx, y);
+        const [wxLeft, wyLeft] = toWorld2D(cx - rx, y);
+        track(wxLeft, wyLeft);
+        track(wxRight, wyRight);
+        rightSide.push([wxRight, -wyRight]);
+        leftSide.push([wxLeft, -wyLeft]);
       }
 
       const outline = [...rightSide, ...leftSide.reverse()];
@@ -141,16 +152,18 @@ function projectPartTo2D(
       const [ovalX] = ring.ovalScaleXZ ?? [1, 1];
       const rx = ring.radius * ovalX;
 
-      const x0 = (cx - rx) * sx + tx;
-      const x1 = (cx + rx) * sx + tx;
-      const wy0 = yLow * sy + ty;
-      const wy1 = yHigh * sy + ty;
-      track(x0, wy0);
-      track(x1, wy1);
+      const [p0x, p0y] = toWorld2D(cx - rx, yLow);
+      const [p1x, p1y] = toWorld2D(cx + rx, yLow);
+      const [p2x, p2y] = toWorld2D(cx + rx, yHigh);
+      const [p3x, p3y] = toWorld2D(cx - rx, yHigh);
+      track(p0x, p0y);
+      track(p1x, p1y);
+      track(p2x, p2y);
+      track(p3x, p3y);
 
       bands.push({
         key: `${part.id}-band-${ring.roundNumber}-${i}`,
-        points: `${x0.toFixed(3)},${(-wy0).toFixed(3)} ${x1.toFixed(3)},${(-wy0).toFixed(3)} ${x1.toFixed(3)},${(-wy1).toFixed(3)} ${x0.toFixed(3)},${(-wy1).toFixed(3)}`,
+        points: `${p0x.toFixed(3)},${(-p0y).toFixed(3)} ${p1x.toFixed(3)},${(-p1y).toFixed(3)} ${p2x.toFixed(3)},${(-p2y).toFixed(3)} ${p3x.toFixed(3)},${(-p3y).toFixed(3)}`,
         fill: ring.color ?? part.color,
       });
     }
@@ -161,13 +174,16 @@ function projectPartTo2D(
     part.safetyEyes,
     maxVisibleRounds,
   );
-  const eyes = eyePlacements.map((eye) => ({
-    key: `${part.id}-2d-eye-${eye.side}`,
-    cx: eye.position[0] * sx + tx,
-    cy: -(eye.position[1] * sy + ty),
-    r: Math.max(0.035, eye.radius * Math.max(sx, sy)),
-    color: eye.color,
-  }));
+  const eyes = eyePlacements.map((eye) => {
+    const [ex, ey] = toWorld2D(eye.position[0], eye.position[1]);
+    return {
+      key: `${part.id}-2d-eye-${eye.side}`,
+      cx: ex,
+      cy: -ey,
+      r: Math.max(0.035, eye.radius * Math.max(sx, sy)),
+      color: eye.color,
+    };
+  });
 
   if (!Number.isFinite(minX)) {
     return null;

@@ -1,13 +1,18 @@
 export { PartListPanel } from "./PartListPanel";
 export {
   addPart,
+  createDefaultPartTransform,
   createPart,
+  DEFAULT_PART_ROTATION,
+  DEFAULT_PART_Y_STEP,
   duplicatePart,
+  isTransformUpsideDown,
   normalizePartOrder,
   removePart,
   renamePart,
   reorderPart,
   togglePartVisibility,
+  toggleTransformUpsideDown,
   updatePartColor,
   updatePartSafetyEyes,
   updatePartStitchMarker,

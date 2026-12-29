@@ -1,11 +1,16 @@
 import {
   addPart,
+  createDefaultPartTransform,
   createPart,
+  DEFAULT_PART_ROTATION,
+  DEFAULT_PART_Y_STEP,
   duplicatePart,
+  isTransformUpsideDown,
   removePart,
   renamePart,
   reorderPart,
   togglePartVisibility,
+  toggleTransformUpsideDown,
   updatePartColor,
 } from "./partOperations";
 
@@ -115,5 +120,31 @@ describe("partOperations", () => {
     // Cloned pattern nodes receive fresh independent IDs
     expect(res.duplicatedPart.pattern.id).not.toBe(leg.pattern.id);
     expect(res.duplicatedPart.pattern.instructions[0].id).not.toBe("node_orig_r1");
+  });
+
+  it("defaults new parts to Y step 1 (Y=1, 2, ...) with MR/Round 1 on top (Rot Z = 180°) and toggles upside down cleanly", () => {
+    const head = createPart("Head", 0);
+    const { createdPart: body } = addPart([head], "Body");
+
+    expect(DEFAULT_PART_Y_STEP).toBe(1);
+    expect(head.transform.position).toEqual([0, 1, 0]);
+    expect(body.transform.position).toEqual([0, 2, 0]);
+    expect(head.transform.rotation).toEqual(DEFAULT_PART_ROTATION);
+    expect(Math.round((head.transform.rotation[2] * 180) / Math.PI)).toBe(180);
+    expect(isTransformUpsideDown(head.transform)).toBe(false);
+
+    // Flip upside down -> Rot Z becomes 0° (MR/Round 1 at bottom), keeping position & scale intact
+    const flipped = toggleTransformUpsideDown(head.transform);
+    expect(flipped.position).toEqual([0, 1, 0]);
+    expect(flipped.rotation[2]).toBe(0);
+    expect(isTransformUpsideDown(flipped)).toBe(true);
+
+    // Flip back -> restores Rot Z = 180° (MR/Round 1 at top)
+    const restored = toggleTransformUpsideDown(flipped);
+    expect(Math.round((restored.rotation[2] * 180) / Math.PI)).toBe(180);
+    expect(isTransformUpsideDown(restored)).toBe(false);
+
+    // Reset helper matches default transform for any order
+    expect(createDefaultPartTransform(1)).toEqual(body.transform);
   });
 });

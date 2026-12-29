@@ -7,7 +7,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { buildSceneAssembly, computeSceneMeasurement, suggestDefaultEyeRound } from "../geometry";
 import {
+  createDefaultPartTransform,
+  isTransformUpsideDown,
   PartListPanel,
+  toggleTransformUpsideDown,
   type PartTransform,
   type SafetyEyesConfig,
   type StitchMarkerConfig,
@@ -16,12 +19,18 @@ import { createEmptyPatternDocument, type PatternDocument } from "../pattern-dom
 import { typeScriptPatternEngine, type RoundValidationMetrics } from "../pattern-validator";
 import { PuzzleEditor } from "../puzzle-editor";
 import {
+  addSavedYarnColor,
+  removeSavedYarnColor,
   SafetyEyesControls,
   ScenePreviewPanel,
   SizeRulerControls,
   StitchMarkerControls,
+  YARN_COLOR_PRESETS,
+  YARN_PALETTE_DATALIST_ID,
   YarnColorControls,
+  type SavedYarnColor,
 } from "../scene";
+import { loadSavedYarnPalette, saveYarnPalette } from "../storage";
 import { usePatternSync } from "../sync";
 import { TextEditorPanel } from "../text-editor";
 import {
@@ -75,6 +84,7 @@ interface WorkspaceViewProps {
   onUpdateContinuousColor: (nextColor: string) => void;
   onUpdateContinuousSafetyEyes: (nextEyes: SafetyEyesConfig) => void;
   onUpdateContinuousStitchMarker: (nextMarker: StitchMarkerConfig) => void;
+  onUpdateContinuousUpsideDown?: (upsideDown: boolean) => void;
   onUpdateStuffingMode: (nextMode: StuffingMode) => void;
   onUpdateMeasurement: (nextMeasurement: MeasurementConfig) => void;
   onUpdateActivePattern: (nextPattern: PatternDocument) => void;
@@ -155,6 +165,7 @@ export function WorkspaceView({
   onUpdateContinuousColor,
   onUpdateContinuousSafetyEyes,
   onUpdateContinuousStitchMarker,
+  onUpdateContinuousUpsideDown,
   onUpdateStuffingMode,
   onUpdateMeasurement,
   onUpdateActivePattern,
@@ -165,6 +176,48 @@ export function WorkspaceView({
   const [visibleRoundsLimit, setVisibleRoundsLimit] = useState<number | null>(null);
   const [measureFromRound, setMeasureFromRound] = useState<number | null>(null);
   const [measureToRound, setMeasureToRound] = useState<number | null>(null);
+  const [savedPalette, setSavedPalette] = useState<SavedYarnColor[]>(() => loadSavedYarnPalette());
+
+  const handleSavePaletteColor = useCallback(
+    (name: string, hex: string) => {
+      const result = addSavedYarnColor(savedPalette, name, hex);
+      if (result.error) {
+        return { error: result.error };
+      }
+      setSavedPalette(result.palette);
+      saveYarnPalette(result.palette);
+      return undefined;
+    },
+    [savedPalette],
+  );
+
+  const handleRemovePaletteColor = useCallback((swatchId: string) => {
+    setSavedPalette((prev) => {
+      const next = removeSavedYarnColor(prev, swatchId);
+      saveYarnPalette(next);
+      return next;
+    });
+  }, []);
+
+  const datalistHexOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const options: Array<{ hex: string; label: string }> = [];
+    for (const item of savedPalette) {
+      const lower = item.hex.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        options.push({ hex: lower, label: item.name });
+      }
+    }
+    for (const preset of YARN_COLOR_PRESETS) {
+      const lower = preset.hex.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        options.push({ hex: lower, label: preset.name });
+      }
+    }
+    return options;
+  }, [savedPalette]);
 
   const activePart =
     project.constructionMode === "part-based"
@@ -212,6 +265,7 @@ export function WorkspaceView({
       safetyEyes: projectSafetyEyes,
       stitchMarker: projectStitchMarker,
       stuffingMode: projectStuffingMode,
+      continuousUpsideDown: projectContinuousUpsideDown,
     },
   } = project;
 
@@ -228,6 +282,7 @@ export function WorkspaceView({
           safetyEyes: projectSafetyEyes,
           stitchMarker: projectStitchMarker,
           stuffingMode: projectStuffingMode,
+          continuousUpsideDown: projectContinuousUpsideDown,
         },
         schemaVersion: 1,
         createdAt: "",
@@ -241,6 +296,7 @@ export function WorkspaceView({
       projectSafetyEyes,
       projectStitchMarker,
       projectStuffingMode,
+      projectContinuousUpsideDown,
     ],
   );
 
@@ -466,11 +522,23 @@ export function WorkspaceView({
 
   const handleResetTransform = () => {
     if (!activePart) return;
-    onUpdatePartTransform(activePart.id, {
-      position: [0, activePart.order * 1.2, 0],
-      rotation: [0, 0, 0],
-      scale: [1, 1, 1],
-    });
+    onUpdatePartTransform(activePart.id, createDefaultPartTransform(activePart.order));
+  };
+
+  const isTargetUpsideDown =
+    project.constructionMode === "continuous"
+      ? Boolean(project.appearance.continuousUpsideDown)
+      : activePart
+        ? isTransformUpsideDown(activePart.transform)
+        : false;
+
+  const handleToggleUpsideDown = () => {
+    if (project.constructionMode === "continuous") {
+      onUpdateContinuousUpsideDown?.(!project.appearance.continuousUpsideDown);
+      return;
+    }
+    if (!activePart) return;
+    onUpdatePartTransform(activePart.id, toggleTransformUpsideDown(activePart.transform));
   };
 
   return (
@@ -644,22 +712,35 @@ export function WorkspaceView({
             onRemovePart={onRemovePart}
           />
 
-          {/* Panel Appearance (Warna Benang) */}
+          {/* Panel Appearance (Warna Benang + Palet Tersimpan) */}
           <section
             aria-label="Appearance controls"
             className="rounded-xl border border-stone-200 bg-white p-3.5 shadow-2xs"
           >
+            <datalist id={YARN_PALETTE_DATALIST_ID}>
+              {datalistHexOptions.map((opt) => (
+                <option key={opt.hex} value={opt.hex}>
+                  {opt.label}
+                </option>
+              ))}
+            </datalist>
             {project.constructionMode === "continuous" ? (
               <YarnColorControls
                 targetLabel="Continuous Pattern"
                 color={project.appearance.defaultColor}
                 onChangeColor={onUpdateContinuousColor}
+                savedPalette={savedPalette}
+                onSavePaletteColor={handleSavePaletteColor}
+                onRemovePaletteColor={handleRemovePaletteColor}
               />
             ) : activePart ? (
               <YarnColorControls
                 targetLabel={activePart.name}
                 color={activePart.appearance.color}
                 onChangeColor={(nextColor) => onUpdatePartColor(activePart.id, nextColor)}
+                savedPalette={savedPalette}
+                onSavePaletteColor={handleSavePaletteColor}
+                onRemovePaletteColor={handleRemovePaletteColor}
               />
             ) : (
               <p className="text-xs text-stone-600">
@@ -743,17 +824,32 @@ export function WorkspaceView({
               aria-label="Part transform controls"
               className="space-y-2.5 rounded-xl border border-stone-200 bg-white p-3.5 shadow-2xs"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-1.5">
                 <h3 className="text-xs font-semibold text-stone-900">
                   Transform · {activePart.name}
                 </h3>
-                <button
-                  type="button"
-                  onClick={handleResetTransform}
-                  className="rounded border border-stone-200 px-2 py-0.5 text-[11px] text-stone-600 hover:bg-stone-100"
-                >
-                  Reset
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label={`Flip ${activePart.name} upside down`}
+                    aria-pressed={isTransformUpsideDown(activePart.transform)}
+                    onClick={handleToggleUpsideDown}
+                    className={`rounded border px-2 py-0.5 text-[11px] font-medium transition ${
+                      isTransformUpsideDown(activePart.transform)
+                        ? "border-amber-700 bg-amber-700 text-white hover:bg-amber-800"
+                        : "border-stone-200 text-stone-700 hover:bg-stone-100"
+                    }`}
+                  >
+                    ⇅ Flip
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetTransform}
+                    className="rounded border border-stone-200 px-2 py-0.5 text-[11px] text-stone-600 hover:bg-stone-100"
+                  >
+                    Reset
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-3 gap-1.5">
@@ -828,6 +924,8 @@ export function WorkspaceView({
             measurement={sceneMeasurement}
             showRuler={measurementConfig.showRuler}
             onToggleRuler={handleToggleRuler}
+            isUpsideDown={isTargetUpsideDown}
+            onToggleUpsideDown={hasActiveTarget ? handleToggleUpsideDown : undefined}
             visibleRoundsLimit={visibleRoundsLimit}
             onChangeVisibleRoundsLimit={setVisibleRoundsLimit}
             onSelectPart={(partId) => {

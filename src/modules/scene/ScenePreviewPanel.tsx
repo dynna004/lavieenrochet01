@@ -27,6 +27,8 @@ interface ScenePreviewPanelProps {
   measurement?: SceneMeasurementResult;
   showRuler?: boolean;
   onToggleRuler?: () => void;
+  isUpsideDown?: boolean;
+  onToggleUpsideDown?: () => void;
   visibleRoundsLimit?: number | null;
   onChangeVisibleRoundsLimit?: (limit: number | null) => void;
   onSelectPart: (partId: string) => void;
@@ -76,6 +78,8 @@ export function ScenePreviewPanel({
   measurement,
   showRuler = false,
   onToggleRuler,
+  isUpsideDown = false,
+  onToggleUpsideDown,
   visibleRoundsLimit: controlledVisibleRoundsLimit,
   onChangeVisibleRoundsLimit,
   onSelectPart,
@@ -197,6 +201,25 @@ export function ScenePreviewPanel({
         </div>
 
         <div className="pointer-events-auto flex items-center gap-1.5">
+          {onToggleUpsideDown && (
+            <button
+              type="button"
+              aria-pressed={isUpsideDown}
+              title={
+                isUpsideDown
+                  ? "Currently flipped (Round 1 / MR at bottom). Click to put Round 1 / MR back on top."
+                  : "Flip model upside down (Round 1 / MR at top ↔ bottom)"
+              }
+              onClick={onToggleUpsideDown}
+              className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-medium shadow-xs backdrop-blur-md transition ${
+                isUpsideDown
+                  ? "border-amber-700 bg-amber-700 text-white hover:bg-amber-800"
+                  : "border-stone-200/80 bg-white/85 text-stone-800 hover:bg-white"
+              }`}
+            >
+              ⇅ Upside Down
+            </button>
+          )}
           {measurement?.hasMeasurement && onToggleRuler && (
             <button
               type="button"

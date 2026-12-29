@@ -4,7 +4,7 @@
  * - Mode `continuous`: memetakan satu `continuousPattern` utuh sebagai satu profil 3D tanpa
  *   memecahnya otomatis menjadi bagian anatomi (sesuai docs/05-DATA-MODEL.md Bagian 9).
  */
-import type { StitchMarkerConfig } from "../parts";
+import { DEFAULT_PART_ROTATION, DEFAULT_PART_Y_STEP, type StitchMarkerConfig } from "../parts";
 import { createEmptyPatternDocument } from "../pattern-domain";
 import type { Project, StuffingMode } from "../projects";
 import { generateGeometryFromPattern } from "./patternToGeometry";
@@ -58,8 +58,8 @@ export function buildSceneAssembly(
       stitchMarker: project.appearance.stitchMarker,
       visible: true,
       transform: {
-        position: [0, 0, 0],
-        rotation: [0, 0, 0],
+        position: [0, DEFAULT_PART_Y_STEP, 0],
+        rotation: project.appearance.continuousUpsideDown ? [0, 0, 0] : [...DEFAULT_PART_ROTATION],
         scale: [1, 1, 1],
       },
       geometry,

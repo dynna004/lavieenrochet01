@@ -7,7 +7,7 @@ import { buildSceneAssembly, computeSceneMeasurement } from "../modules/geometry
 import { parsePatternText } from "../modules/pattern-parser";
 import { createProject } from "../modules/projects";
 import { Fallback2DPreview, SceneErrorBoundary } from "../modules/scene";
-import { IndexedDbProjectRepository } from "../modules/storage";
+import { clearSavedYarnPalette, IndexedDbProjectRepository } from "../modules/storage";
 import { App } from "./App";
 
 async function createAndOpenProject(dbName: string, projectName: string) {
@@ -271,7 +271,7 @@ describe("3D Preview & Part Assembly (T-08, T-09)", () => {
     expect(screen.getByText("Parts (2)")).toBeInTheDocument();
     expect(screen.getByText(/2 parts rendered/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Puzzle Editor · Head 2" })).toBeInTheDocument();
-    expect(screen.getByText(/pos\(1.1, 0, 0\)/)).toBeInTheDocument();
+    expect(screen.getByText(/pos\(1.1, 1, 0\)/)).toBeInTheDocument();
 
     await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
   });
@@ -481,4 +481,92 @@ describe("3D Preview & Part Assembly (T-08, T-09)", () => {
     expect(screen.getByText(/ruler\(5\.0 cm\)/)).toBeInTheDocument();
     expect(screen.getByLabelText("Estimated real-world height")).toHaveTextContent("5.0 cm");
   }, 30000);
+
+  it("saves named custom colors into My Palette, persists across reload, reapplies in one click, and deletes cleanly", async () => {
+    clearSavedYarnPalette();
+    try {
+      const { factory, dbName, unmount } = await createAndOpenProject(
+        "saved-palette-db",
+        "Pastel Bunny",
+      );
+
+      // Mix a custom color, name it "Baby Pink", and save it into My Palette
+      fireEvent.change(screen.getByLabelText("Color to save in palette"), {
+        target: { value: "#f4b8c5" },
+      });
+      fireEvent.change(screen.getByLabelText("Saved color name"), {
+        target: { value: "Baby Pink" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save Color" }));
+
+      expect(
+        screen.getByRole("button", { name: "Apply saved color Baby Pink" }),
+      ).toBeInTheDocument();
+
+      // Switch Head color to a preset first so we can verify 1-click reapply after reload
+      fireEvent.click(screen.getByRole("button", { name: "Set Head color to Sage" }));
+      expect(screen.getByText("#7b9e89")).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+
+      // Reload app -> "Baby Pink" is restored in My Palette
+      unmount();
+      const reloadedRepo = new IndexedDbProjectRepository({ dbName, indexedDbFactory: factory });
+      render(<App repository={reloadedRepo} />);
+
+      fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+      const applySavedBtn = screen.getByRole("button", { name: "Apply saved color Baby Pink" });
+      fireEvent.click(applySavedBtn);
+
+      expect(screen.getByText("#f4b8c5")).toBeInTheDocument();
+      expect(applySavedBtn).toHaveAttribute("aria-pressed", "true");
+
+      // Delete saved color from My Palette
+      fireEvent.click(screen.getByRole("button", { name: "Delete saved color Baby Pink" }));
+      expect(
+        screen.queryByRole("button", { name: "Apply saved color Baby Pink" }),
+      ).not.toBeInTheDocument();
+    } finally {
+      clearSavedYarnPalette();
+    }
+  }, 20000);
+
+  it("defaults new parts to Y=1 with MR/Round 1 at top (Rot Z=180°) and toggles Upside Down with persistence", async () => {
+    const { factory, dbName, unmount } = await createAndOpenProject("upside-down-db", "Flip Bear");
+
+    // Default transform: Position Y = 1, Rotation Z = 180° (MR/Round 1 at top)
+    expect(screen.getByLabelText("Head Position Y")).toHaveValue(1);
+    expect(screen.getByLabelText("Head Rotation Z")).toHaveValue(180);
+
+    const upsideDownBtn = screen.getByRole("button", { name: "⇅ Upside Down" });
+    expect(upsideDownBtn).toHaveAttribute("aria-pressed", "false");
+
+    // Click Upside Down -> flips Rotation Z to 0° (Round 1 at bottom)
+    fireEvent.click(upsideDownBtn);
+    expect(upsideDownBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Head Rotation Z")).toHaveValue(0);
+
+    await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
+
+    // Reload from IndexedDB -> flipped state persists cleanly
+    unmount();
+    const reloadedRepo = new IndexedDbProjectRepository({ dbName, indexedDbFactory: factory });
+    render(<App repository={reloadedRepo} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    const reloadedBtn = screen.getByRole("button", { name: "⇅ Upside Down" });
+    expect(reloadedBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Head Rotation Z")).toHaveValue(0);
+
+    // Flip back to default -> Rotation Z returns to 180° (MR/Round 1 on top)
+    fireEvent.click(reloadedBtn);
+    expect(reloadedBtn).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByLabelText("Head Rotation Z")).toHaveValue(180);
+
+    // Adding a second part stacks by Y step = 1 (Y = 2) with MR on top
+    fireEvent.click(screen.getByRole("button", { name: "Add Part" }));
+    fireEvent.click(screen.getByRole("button", { name: "Body" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create Part" }));
+    expect(screen.getByLabelText("Body Position Y")).toHaveValue(2);
+    expect(screen.getByLabelText("Body Rotation Z")).toHaveValue(180);
+  }, 20000);
 });

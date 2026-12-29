@@ -24,6 +24,7 @@ import {
   DashboardView,
   switchConstructionMode,
   touchProject,
+  updateProjectContinuousUpsideDown,
   updateProjectDefaultColor,
   updateProjectMeasurement,
   updateProjectMetadata,
@@ -501,6 +502,16 @@ export function App({ repository }: AppProps) {
     [commitActiveProjectUpdate],
   );
 
+  /** Membalik orientasi atas/bawah (`Upside Down`) untuk mode Continuous. */
+  const handleUpdateContinuousUpsideDown = useCallback(
+    (upsideDown: boolean) => {
+      commitActiveProjectUpdate((current) =>
+        updateProjectContinuousUpsideDown(current, upsideDown),
+      );
+    },
+    [commitActiveProjectUpdate],
+  );
+
   /** Memperbarui mode bentuk pengisian dakron 3D (`auto` | `stuffed` | `open`). */
   const handleUpdateStuffingMode = useCallback(
     (nextMode: StuffingMode) => {
@@ -601,6 +612,7 @@ export function App({ repository }: AppProps) {
         onUpdateContinuousColor={handleUpdateContinuousColor}
         onUpdateContinuousSafetyEyes={handleUpdateContinuousSafetyEyes}
         onUpdateContinuousStitchMarker={handleUpdateContinuousStitchMarker}
+        onUpdateContinuousUpsideDown={handleUpdateContinuousUpsideDown}
         onUpdateStuffingMode={handleUpdateStuffingMode}
         onUpdateMeasurement={handleUpdateMeasurement}
         onUpdateActivePattern={handleUpdateActivePattern}

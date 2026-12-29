@@ -168,3 +168,17 @@ export function updateProjectMeasurement(
     },
   });
 }
+
+/**
+ * Membalik orientasi atas/bawah (`Upside Down`) untuk mode Continuous
+ * tanpa mengubah data pola crochet.
+ */
+export function updateProjectContinuousUpsideDown(project: Project, upsideDown: boolean): Project {
+  return touchProject({
+    ...project,
+    appearance: {
+      ...project.appearance,
+      continuousUpsideDown: upsideDown,
+    },
+  });
+}

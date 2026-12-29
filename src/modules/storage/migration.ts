@@ -5,6 +5,8 @@
  */
 import {
   DEFAULT_PART_COLORS,
+  DEFAULT_PART_ROTATION,
+  DEFAULT_PART_Y_STEP,
   DEFAULT_SAFETY_EYES,
   DEFAULT_STITCH_MARKER,
   type AmigurumiPart,
@@ -214,11 +216,11 @@ function validatePart(value: unknown, fallbackOrder: number): AmigurumiPart {
   const position: Vector3Tuple =
     transformRecord && isVector3Tuple(transformRecord.position)
       ? transformRecord.position
-      : [0, fallbackOrder * 1.2, 0];
+      : [0, (fallbackOrder + 1) * DEFAULT_PART_Y_STEP, 0];
   const rotation: Vector3Tuple =
     transformRecord && isVector3Tuple(transformRecord.rotation)
       ? transformRecord.rotation
-      : [0, 0, 0];
+      : [...DEFAULT_PART_ROTATION];
   const scale: Vector3Tuple =
     transformRecord && isVector3Tuple(transformRecord.scale) ? transformRecord.scale : [1, 1, 1];
 
@@ -347,6 +349,10 @@ export function migrateProjectRecord(raw: unknown): Project {
   const projectMeasurement = appearanceRecord
     ? validateMeasurementConfig(appearanceRecord.measurement)
     : undefined;
+  const projectContinuousUpsideDown =
+    appearanceRecord && typeof appearanceRecord.continuousUpsideDown === "boolean"
+      ? appearanceRecord.continuousUpsideDown
+      : undefined;
 
   const fallbackIso = new Date().toISOString();
   const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : fallbackIso;
@@ -368,6 +374,9 @@ export function migrateProjectRecord(raw: unknown): Project {
       ...(projectStitchMarker ? { stitchMarker: projectStitchMarker } : {}),
       ...(projectStuffingMode ? { stuffingMode: projectStuffingMode } : {}),
       ...(projectMeasurement ? { measurement: projectMeasurement } : {}),
+      ...(projectContinuousUpsideDown !== undefined
+        ? { continuousUpsideDown: projectContinuousUpsideDown }
+        : {}),
     },
     schemaVersion: CURRENT_SCHEMA_VERSION,
     createdAt,

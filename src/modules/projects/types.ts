@@ -54,6 +54,8 @@ export interface ProjectAppearance {
   stitchMarker?: StitchMarkerConfig;
   stuffingMode?: StuffingMode;
   measurement?: MeasurementConfig;
+  /** Jika true, orientasi mode Continuous dibalik (Round 1 di bawah, bukan di atas). */
+  continuousUpsideDown?: boolean;
 }
 
 export interface Project {

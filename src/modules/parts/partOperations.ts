@@ -10,7 +10,58 @@ import {
   type PartTransform,
   type SafetyEyesConfig,
   type StitchMarkerConfig,
+  type Vector3Tuple,
 } from "./types";
+
+/** Jarak & posisi awal default pada sumbu Y (`order 0 -> Y = 1`, `order 1 -> Y = 2`, dst.). */
+export const DEFAULT_PART_Y_STEP = 1;
+
+/**
+ * Rotasi default `[0, 0, Math.PI]` (180° sumbu Z) sehingga sisi Magic Ring / Round 1
+ * berada di ATAS sambil mempertahankan wajah depan (`+Z`) menghadap kamera.
+ */
+export const DEFAULT_PART_ROTATION: Vector3Tuple = [0, 0, Number(Math.PI.toFixed(4))];
+
+/** Membuat transformasi 3D bawaan untuk part baru atau saat tombol Reset diklik. */
+export function createDefaultPartTransform(order = 0): PartTransform {
+  return {
+    position: [0, (order + 1) * DEFAULT_PART_Y_STEP, 0],
+    rotation: [...DEFAULT_PART_ROTATION],
+    scale: [1, 1, 1],
+  };
+}
+
+/** Menormalkan sudut derajat ke rentang `(-180, 180]`. */
+function normalizeDegrees(deg: number): number {
+  let wrapped = ((deg % 360) + 360) % 360;
+  if (wrapped > 180) {
+    wrapped -= 360;
+  }
+  return wrapped;
+}
+
+/**
+ * Mengembalikan `true` jika transformasi sedang dalam posisi terbalik (Upside Down)
+ * dibanding orientasi default (MR/Round 1 di atas pada Rot Z ≈ 180°).
+ */
+export function isTransformUpsideDown(transform: PartTransform): boolean {
+  const zDeg = normalizeDegrees((transform.rotation[2] * 180) / Math.PI);
+  return Math.abs(zDeg) < 90;
+}
+
+/**
+ * Membalik orientasi part 180° terhadap sumbu Z (MR/Round 1 di atas <-> di bawah)
+ * sambil menjaga wajah depan (`+Z`) dan rotasi X/Y lainnya tetap utuh.
+ */
+export function toggleTransformUpsideDown(transform: PartTransform): PartTransform {
+  const currentZDeg = normalizeDegrees((transform.rotation[2] * 180) / Math.PI);
+  const nextZDeg = normalizeDegrees(currentZDeg + 180);
+  const nextZRad = Math.abs(nextZDeg) < 0.01 ? 0 : Number(((nextZDeg * Math.PI) / 180).toFixed(4));
+  return {
+    ...transform,
+    rotation: [transform.rotation[0], transform.rotation[1], nextZRad],
+  };
+}
 
 /** Menyalin pohon PatternNode secara rekursif dengan ID baru agar part duplikat independen. */
 function clonePatternNodesWithFreshIds(nodes: PatternNode[]): PatternNode[] {
@@ -62,11 +113,7 @@ export function createPart(name: string, order: number, color?: string): Amiguru
     id: createId("part"),
     name: trimmedName,
     pattern: createEmptyPatternDocument(),
-    transform: {
-      position: [0, order * 1.2, 0],
-      rotation: [0, 0, 0],
-      scale: [1, 1, 1],
-    },
+    transform: createDefaultPartTransform(order),
     appearance: {
       color: color ?? defaultColor,
     },

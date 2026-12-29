@@ -3,6 +3,7 @@ export {
   createProject,
   switchConstructionMode,
   touchProject,
+  updateProjectContinuousUpsideDown,
   updateProjectDefaultColor,
   updateProjectMeasurement,
   updateProjectMetadata,

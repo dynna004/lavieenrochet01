@@ -40,6 +40,7 @@ import {
 } from "../pattern-domain";
 import { MAX_REPEAT_TIMES, MAX_STITCH_COUNT } from "../pattern-parser";
 import type { RoundValidationMetrics } from "../pattern-validator";
+import { YARN_PALETTE_DATALIST_ID } from "../scene";
 import type { SyncStatus } from "../sync";
 import { ValidatedNumberInput } from "./ValidatedNumberInput";
 
@@ -333,6 +334,7 @@ function SortableBlockItem({
             <span className="inline-flex items-center gap-1">
               <input
                 type="color"
+                list={YARN_PALETTE_DATALIST_ID}
                 aria-label={`Color for ${blockColorLabel} block`}
                 title={
                   blockColor
@@ -677,6 +679,7 @@ function SortableRoundCard({
           <span className="inline-flex items-center gap-1">
             <input
               type="color"
+              list={YARN_PALETTE_DATALIST_ID}
               aria-label={`Color for ${label} ${node.number}`}
               title={
                 node.color

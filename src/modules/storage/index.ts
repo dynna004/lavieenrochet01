@@ -7,3 +7,9 @@ export {
   type ProjectRepository,
   type StorageErrorCode,
 } from "./types";
+export {
+  clearSavedYarnPalette,
+  loadSavedYarnPalette,
+  SAVED_YARN_PALETTE_STORAGE_KEY,
+  saveYarnPalette,
+} from "./yarnPaletteStorage";
