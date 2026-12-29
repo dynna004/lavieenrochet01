@@ -233,4 +233,49 @@ describe("App Phase 2 — Project management, parts, and local persistence", () 
       delete document.documentElement.dataset.theme;
     }
   });
+
+  it("collapses and reopens left and right workspace panels without losing pattern draft state", async () => {
+    const { repo } = createTestRepo("collapsible-panels-test");
+    render(<App repository={repo} />);
+
+    await screen.findByText("No projects yet");
+    fireEvent.click(screen.getByRole("button", { name: "Create New Project" }));
+    fireEvent.change(screen.getByLabelText("Project Name"), { target: { value: "Spacious Cat" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
+    expect(await screen.findByRole("heading", { name: "Spacious Cat" })).toBeInTheDocument();
+
+    // Both panels are open by default
+    expect(screen.getByLabelText("Parts panel")).toBeInTheDocument();
+    expect(screen.getByLabelText("Pattern editor")).toBeInTheDocument();
+
+    // Collapse Position & Size card individually inside left panel
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Position & Size" }));
+    expect(screen.queryByLabelText("Head Position Y")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Expand Position & Size" }));
+    expect(screen.getByLabelText("Head Position Y")).toBeInTheDocument();
+
+    // Collapse left panel via inline button -> parts sidebar hides while 3D viewport stays visible
+    fireEvent.click(screen.getByRole("button", { name: "Collapse left panel" }));
+    expect(screen.queryByLabelText("Parts panel")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("3D preview viewport")).toBeInTheDocument();
+
+    // Type an invalid draft in Text Editor, then collapse right panel -> draft must be preserved when reopened
+    fireEvent.click(screen.getByRole("tab", { name: "Text Editor" }));
+    const textarea = screen.getByLabelText("Crochet pattern text editor");
+    fireEvent.change(textarea, { target: { value: "Round 1: MR 6 SC\nRound 2: (INVALID" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse right panel" }));
+    expect(screen.queryByLabelText("Pattern editor")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("3D preview viewport")).toBeInTheDocument();
+
+    // Reopen both panels from the top bar toggles
+    fireEvent.click(screen.getByRole("button", { name: "Show left panel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show right panel" }));
+
+    expect(screen.getByLabelText("Parts panel")).toBeInTheDocument();
+    expect(screen.getByLabelText("Pattern editor")).toBeInTheDocument();
+    expect(
+      (screen.getByLabelText("Crochet pattern text editor") as HTMLTextAreaElement).value,
+    ).toBe("Round 1: MR 6 SC\nRound 2: (INVALID");
+  });
 });

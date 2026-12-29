@@ -180,6 +180,8 @@ export function WorkspaceView({
   onUpdateActivePattern,
 }: WorkspaceViewProps) {
   const [editorMode, setEditorMode] = useState<EditorMode>("puzzle");
+  const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(true);
+  const [isRightPanelOpen, setIsRightPanelOpen] = useState(true);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(project.name);
   const [visibleRoundsLimit, setVisibleRoundsLimit] = useState<number | null>(null);
@@ -505,6 +507,28 @@ export function WorkspaceView({
     onUpdatePartTransform(activePart.id, toggleTransformUpsideDown(activePart.transform));
   };
 
+  const handleToggleLeftPanel = () => {
+    setIsLeftPanelOpen((prev) => !prev);
+  };
+
+  const handleToggleRightPanel = () => {
+    setIsRightPanelOpen((prev) => {
+      if (prev) {
+        flushTextDraft();
+      }
+      return !prev;
+    });
+  };
+
+  const workspaceGridClass =
+    isLeftPanelOpen && isRightPanelOpen
+      ? "lg:grid-cols-[300px_minmax(0,1.4fr)_minmax(380px,0.95fr)]"
+      : isLeftPanelOpen
+        ? "lg:grid-cols-[300px_minmax(0,1fr)]"
+        : isRightPanelOpen
+          ? "lg:grid-cols-[minmax(0,1.55fr)_minmax(380px,0.95fr)]"
+          : "lg:grid-cols-1";
+
   return (
     <div className="flex min-h-screen flex-col bg-neutral-100 text-neutral-900 lg:h-screen lg:overflow-hidden dark:bg-neutral-950 dark:text-neutral-100">
       {/* Top Studio Bar */}
@@ -580,7 +604,65 @@ export function WorkspaceView({
           )}
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {/* Kontrol buka/tutup panel kiri & kanan agar viewport 3D bisa lebih lega */}
+          <div
+            className="flex items-center gap-1 rounded-lg bg-neutral-100 p-0.5 dark:bg-neutral-800"
+            role="group"
+            aria-label="Workspace panels"
+          >
+            <button
+              type="button"
+              onClick={handleToggleLeftPanel}
+              aria-pressed={isLeftPanelOpen}
+              aria-label={isLeftPanelOpen ? "Hide left panel" : "Show left panel"}
+              title={isLeftPanelOpen ? "Hide left panel" : "Show left panel"}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition ${
+                isLeftPanelOpen
+                  ? "bg-white text-neutral-900 shadow-2xs dark:bg-neutral-700 dark:text-neutral-100"
+                  : "text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
+              }`}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                className="h-3.5 w-3.5"
+              >
+                <rect x="1.75" y="2.25" width="12.5" height="11.5" rx="2" />
+                <path d="M5.75 2.5v11" />
+              </svg>
+              <span>Left</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleRightPanel}
+              aria-pressed={isRightPanelOpen}
+              aria-label={isRightPanelOpen ? "Hide right panel" : "Show right panel"}
+              title={isRightPanelOpen ? "Hide right panel" : "Show right panel"}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition ${
+                isRightPanelOpen
+                  ? "bg-white text-neutral-900 shadow-2xs dark:bg-neutral-700 dark:text-neutral-100"
+                  : "text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
+              }`}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                className="h-3.5 w-3.5"
+              >
+                <rect x="1.75" y="2.25" width="12.5" height="11.5" rx="2" />
+                <path d="M10.25 2.5v11" />
+              </svg>
+              <span>Editor</span>
+            </button>
+          </div>
+
           <div className="flex items-center gap-1" role="group" aria-label="History controls">
             <button
               type="button"
@@ -647,167 +729,170 @@ export function WorkspaceView({
       </div>
 
       {/*
-       * Tata letak studio full-viewport 3 kolom:
-       * - Kiri (300px): Parts + Yarn Color + Position & Size + Detail Tools (scroll mandiri)
-       * - Tengah (1.4fr — KOTAK PALING BESAR): 3D Studio Viewport penuh tanpa gangguan
-       * - Kanan (0.95fr, min 380px): Pattern Editor (Puzzle & Text, scroll mandiri)
+       * Tata letak studio full-viewport adaptif (panel kiri & kanan bisa dibuka/tutup):
+       * - Kiri (300px, opsional): Parts + Yarn Color + Position & Size + Detail Tools
+       * - Tengah (paling besar, otomatis melebar saat panel samping ditutup): 3D Studio Viewport
+       * - Kanan (0.95fr, min 380px, opsional): Pattern Editor (Puzzle & Text)
        */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 p-3 lg:grid-cols-[300px_minmax(0,1.4fr)_minmax(380px,0.95fr)]">
+      <div className={`grid min-h-0 flex-1 grid-cols-1 gap-3 p-3 ${workspaceGridClass}`}>
         {/* Kolom Kiri: Parts, Warna Benang, Posisi & Detail Amigurumi */}
-        <div className="flex min-h-0 flex-col gap-3 lg:overflow-y-auto lg:pr-1">
-          <PartListPanel
-            constructionMode={project.constructionMode}
-            parts={project.parts}
-            activePartId={activePartId}
-            onChangeConstructionMode={(mode) => {
-              flushTextDraft();
-              onChangeConstructionMode(mode);
-            }}
-            onSelectPart={(partId) => {
-              flushTextDraft();
-              onSelectPart(partId);
-            }}
-            onAddPart={(name) => {
-              flushTextDraft();
-              onAddPart(name);
-            }}
-            onRenamePart={onRenamePart}
-            onDuplicatePart={(partId) => {
-              flushTextDraft();
-              onDuplicatePart(partId);
-            }}
-            onReorderPart={onReorderPart}
-            onTogglePartVisibility={onTogglePartVisibility}
-            onRemovePart={onRemovePart}
-          />
-
-          {/* Bagian Warna & Detail untuk target aktif */}
-          <div className="flex items-center gap-2 px-1 pt-1">
-            <span className="text-[11px] font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400">
-              {hasActiveTarget ? `Appearance · ${activeTargetLabel}` : "Appearance"}
-            </span>
-            <div className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
-          </div>
-
-          {/* Panel Appearance (Warna Benang + Palet Tersimpan) */}
-          <section
-            aria-label="Appearance controls"
-            className="rounded-xl border border-neutral-200 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
-          >
-            <datalist id={YARN_PALETTE_DATALIST_ID}>
-              {datalistHexOptions.map((opt) => (
-                <option key={opt.hex} value={opt.hex}>
-                  {opt.label}
-                </option>
-              ))}
-            </datalist>
-            {project.constructionMode === "continuous" ? (
-              <YarnColorControls
-                targetLabel="Continuous Pattern"
-                color={project.appearance.defaultColor}
-                onChangeColor={onUpdateContinuousColor}
-                savedPalette={savedPalette}
-                onSavePaletteColor={handleSavePaletteColor}
-                onRemovePaletteColor={handleRemovePaletteColor}
-              />
-            ) : activePart ? (
-              <YarnColorControls
-                targetLabel={activePart.name}
-                color={activePart.appearance.color}
-                onChangeColor={(nextColor) => onUpdatePartColor(activePart.id, nextColor)}
-                savedPalette={savedPalette}
-                onSavePaletteColor={handleSavePaletteColor}
-                onRemovePaletteColor={handleRemovePaletteColor}
-              />
-            ) : (
-              <p className="text-xs text-neutral-600 dark:text-neutral-400">
-                Select or add a part to customize its yarn color.
-              </p>
-            )}
-          </section>
-
-          {/* Panel Posisi & Ukuran Part (Position & Size) */}
-          {activePart && (
-            <PartTransformControls part={activePart} onUpdateTransform={onUpdatePartTransform} />
-          )}
-
-          {/* Bagian Detail & Pengukuran */}
-          <div className="flex items-center gap-2 px-1 pt-1">
-            <span className="text-[11px] font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400">
-              Details &amp; Measure
-            </span>
-            <div className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
-          </div>
-
-          {/* Panel Mata Amigurumi (Safety Eyes 3D) */}
-          {hasActiveTarget && (
-            <section
-              aria-label="Safety eyes controls"
-              className="rounded-xl border border-neutral-200 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
-            >
-              {project.constructionMode === "continuous" ? (
-                <SafetyEyesControls
-                  targetLabel="Continuous Pattern"
-                  config={project.appearance.safetyEyes}
-                  availableRounds={availableEyeRounds}
-                  suggestedRound={suggestedEyeRound}
-                  onChange={onUpdateContinuousSafetyEyes}
-                />
-              ) : activePart ? (
-                <SafetyEyesControls
-                  targetLabel={activePart.name}
-                  config={activePart.appearance.safetyEyes}
-                  availableRounds={availableEyeRounds}
-                  suggestedRound={suggestedEyeRound}
-                  onChange={(nextEyes) => onUpdatePartSafetyEyes(activePart.id, nextEyes)}
-                />
-              ) : null}
-            </section>
-          )}
-
-          {/* Panel Penanda Awal Round (Round Marker) & Geser Spiral */}
-          {hasActiveTarget && (
-            <section
-              aria-label="Stitch marker controls"
-              className="rounded-xl border border-neutral-200 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
-            >
-              {project.constructionMode === "continuous" ? (
-                <StitchMarkerControls
-                  targetLabel="Continuous Pattern"
-                  config={project.appearance.stitchMarker}
-                  onChange={onUpdateContinuousStitchMarker}
-                />
-              ) : activePart ? (
-                <StitchMarkerControls
-                  targetLabel={activePart.name}
-                  config={activePart.appearance.stitchMarker}
-                  onChange={(nextMarker) => onUpdatePartStitchMarker(activePart.id, nextMarker)}
-                />
-              ) : null}
-            </section>
-          )}
-
-          {/* Panel Alat Ukur Tinggi Asli & Kalibrasi Benang (Height & Size) */}
-          <section
-            aria-label="Size and height ruler controls"
-            className="rounded-xl border border-neutral-200 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
-          >
-            <SizeRulerControls
-              config={measurementConfig}
-              measurement={sceneMeasurement}
-              isPartBased={project.constructionMode === "part-based"}
-              canSelectRoundRange={singleMeasuredPart !== null}
-              availableRounds={availableMeasureRounds}
-              fromRound={measureFromRound}
-              toRound={measureToRound}
-              onChangeConfig={onUpdateMeasurement}
-              onChangeRoundRange={(nextFrom, nextTo) => {
-                setMeasureFromRound(nextFrom);
-                setMeasureToRound(nextTo);
+        {isLeftPanelOpen && (
+          <div className="flex min-h-0 flex-col gap-3 lg:overflow-y-auto lg:pr-1">
+            <PartListPanel
+              constructionMode={project.constructionMode}
+              parts={project.parts}
+              activePartId={activePartId}
+              onCollapse={() => setIsLeftPanelOpen(false)}
+              onChangeConstructionMode={(mode) => {
+                flushTextDraft();
+                onChangeConstructionMode(mode);
               }}
+              onSelectPart={(partId) => {
+                flushTextDraft();
+                onSelectPart(partId);
+              }}
+              onAddPart={(name) => {
+                flushTextDraft();
+                onAddPart(name);
+              }}
+              onRenamePart={onRenamePart}
+              onDuplicatePart={(partId) => {
+                flushTextDraft();
+                onDuplicatePart(partId);
+              }}
+              onReorderPart={onReorderPart}
+              onTogglePartVisibility={onTogglePartVisibility}
+              onRemovePart={onRemovePart}
             />
-          </section>
-        </div>
+
+            {/* Bagian Warna & Detail untuk target aktif */}
+            <div className="flex items-center gap-2 px-1 pt-1">
+              <span className="text-[11px] font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400">
+                {hasActiveTarget ? `Appearance · ${activeTargetLabel}` : "Appearance"}
+              </span>
+              <div className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+            </div>
+
+            {/* Panel Appearance (Warna Benang + Palet Tersimpan) */}
+            <section
+              aria-label="Appearance controls"
+              className="rounded-xl border border-neutral-200 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
+            >
+              <datalist id={YARN_PALETTE_DATALIST_ID}>
+                {datalistHexOptions.map((opt) => (
+                  <option key={opt.hex} value={opt.hex}>
+                    {opt.label}
+                  </option>
+                ))}
+              </datalist>
+              {project.constructionMode === "continuous" ? (
+                <YarnColorControls
+                  targetLabel="Continuous Pattern"
+                  color={project.appearance.defaultColor}
+                  onChangeColor={onUpdateContinuousColor}
+                  savedPalette={savedPalette}
+                  onSavePaletteColor={handleSavePaletteColor}
+                  onRemovePaletteColor={handleRemovePaletteColor}
+                />
+              ) : activePart ? (
+                <YarnColorControls
+                  targetLabel={activePart.name}
+                  color={activePart.appearance.color}
+                  onChangeColor={(nextColor) => onUpdatePartColor(activePart.id, nextColor)}
+                  savedPalette={savedPalette}
+                  onSavePaletteColor={handleSavePaletteColor}
+                  onRemovePaletteColor={handleRemovePaletteColor}
+                />
+              ) : (
+                <p className="text-xs text-neutral-600 dark:text-neutral-400">
+                  Select or add a part to customize its yarn color.
+                </p>
+              )}
+            </section>
+
+            {/* Panel Posisi & Ukuran Part (Position & Size) */}
+            {activePart && (
+              <PartTransformControls part={activePart} onUpdateTransform={onUpdatePartTransform} />
+            )}
+
+            {/* Bagian Detail & Pengukuran */}
+            <div className="flex items-center gap-2 px-1 pt-1">
+              <span className="text-[11px] font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400">
+                Details &amp; Measure
+              </span>
+              <div className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+            </div>
+
+            {/* Panel Mata Amigurumi (Safety Eyes 3D) */}
+            {hasActiveTarget && (
+              <section
+                aria-label="Safety eyes controls"
+                className="rounded-xl border border-neutral-200 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
+              >
+                {project.constructionMode === "continuous" ? (
+                  <SafetyEyesControls
+                    targetLabel="Continuous Pattern"
+                    config={project.appearance.safetyEyes}
+                    availableRounds={availableEyeRounds}
+                    suggestedRound={suggestedEyeRound}
+                    onChange={onUpdateContinuousSafetyEyes}
+                  />
+                ) : activePart ? (
+                  <SafetyEyesControls
+                    targetLabel={activePart.name}
+                    config={activePart.appearance.safetyEyes}
+                    availableRounds={availableEyeRounds}
+                    suggestedRound={suggestedEyeRound}
+                    onChange={(nextEyes) => onUpdatePartSafetyEyes(activePart.id, nextEyes)}
+                  />
+                ) : null}
+              </section>
+            )}
+
+            {/* Panel Penanda Awal Round (Round Marker) & Geser Spiral */}
+            {hasActiveTarget && (
+              <section
+                aria-label="Stitch marker controls"
+                className="rounded-xl border border-neutral-200 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
+              >
+                {project.constructionMode === "continuous" ? (
+                  <StitchMarkerControls
+                    targetLabel="Continuous Pattern"
+                    config={project.appearance.stitchMarker}
+                    onChange={onUpdateContinuousStitchMarker}
+                  />
+                ) : activePart ? (
+                  <StitchMarkerControls
+                    targetLabel={activePart.name}
+                    config={activePart.appearance.stitchMarker}
+                    onChange={(nextMarker) => onUpdatePartStitchMarker(activePart.id, nextMarker)}
+                  />
+                ) : null}
+              </section>
+            )}
+
+            {/* Panel Alat Ukur Tinggi Asli & Kalibrasi Benang (Height & Size) */}
+            <section
+              aria-label="Size and height ruler controls"
+              className="rounded-xl border border-neutral-200 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
+            >
+              <SizeRulerControls
+                config={measurementConfig}
+                measurement={sceneMeasurement}
+                isPartBased={project.constructionMode === "part-based"}
+                canSelectRoundRange={singleMeasuredPart !== null}
+                availableRounds={availableMeasureRounds}
+                fromRound={measureFromRound}
+                toRound={measureToRound}
+                onChangeConfig={onUpdateMeasurement}
+                onChangeRoundRange={(nextFrom, nextTo) => {
+                  setMeasureFromRound(nextFrom);
+                  setMeasureToRound(nextTo);
+                }}
+              />
+            </section>
+          </div>
+        )}
 
         {/* Kolom Tengah Terbesar: 3D Studio Viewport */}
         <section
@@ -836,100 +921,111 @@ export function WorkspaceView({
         </section>
 
         {/* Kolom Kanan: Pattern Editor (Puzzle & Text) */}
-        <main
-          aria-label="Pattern editor"
-          className="flex min-h-0 flex-col rounded-xl border border-neutral-200 bg-white shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
-        >
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-neutral-200 px-3.5 py-2.5 dark:border-neutral-800">
-            <div role="tablist" aria-label="Editor mode" className="flex gap-1">
-              <button
-                type="button"
-                role="tab"
-                id="tab-puzzle"
-                aria-selected={editorMode === "puzzle"}
-                aria-controls="panel-puzzle"
-                onClick={() => handleSwitchEditorMode("puzzle")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                  editorMode === "puzzle"
-                    ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
-                    : "text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                }`}
-              >
-                Puzzle Editor
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id="tab-text"
-                aria-selected={editorMode === "text"}
-                aria-controls="panel-text"
-                onClick={() => handleSwitchEditorMode("text")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                  editorMode === "text"
-                    ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
-                    : "text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                }`}
-              >
-                Text Editor
-              </button>
-            </div>
-            <div className="flex items-center gap-2">
-              {hasActiveTarget && syncState.canonicalDocument.instructions.length === 0 && (
+        {isRightPanelOpen && (
+          <main
+            aria-label="Pattern editor"
+            className="flex min-h-0 flex-col rounded-xl border border-neutral-200 bg-white shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
+          >
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-neutral-200 px-3.5 py-2.5 dark:border-neutral-800">
+              <div role="tablist" aria-label="Editor mode" className="flex gap-1">
                 <button
                   type="button"
-                  onClick={handleLoadSampleSphere}
-                  className="rounded-lg border border-neutral-300 bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-800 transition hover:bg-neutral-200 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
+                  role="tab"
+                  id="tab-puzzle"
+                  aria-selected={editorMode === "puzzle"}
+                  aria-controls="panel-puzzle"
+                  onClick={() => handleSwitchEditorMode("puzzle")}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                    editorMode === "puzzle"
+                      ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
+                      : "text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                  }`}
                 >
-                  Load Sample Sphere
+                  Puzzle Editor
                 </button>
-              )}
-              <span className="rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-0.5 text-[11px] font-medium text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-                Target: {activeTargetLabel}
-              </span>
-            </div>
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            {!hasActiveTarget ? (
-              <div className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50 p-6 text-center dark:border-neutral-700 dark:bg-neutral-800/50">
-                <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">
-                  No Active Part Selected
-                </h2>
-                <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
-                  Add or select a part in the left panel, or switch to Continuous mode to author a
-                  pattern.
-                </p>
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-text"
+                  aria-selected={editorMode === "text"}
+                  aria-controls="panel-text"
+                  onClick={() => handleSwitchEditorMode("text")}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                    editorMode === "text"
+                      ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
+                      : "text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                  }`}
+                >
+                  Text Editor
+                </button>
               </div>
-            ) : editorMode === "puzzle" ? (
-              <section id="panel-puzzle" role="tabpanel" aria-labelledby="tab-puzzle">
-                <h2 className="mb-3 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-                  Puzzle Editor · {activeTargetLabel}
-                </h2>
-                <PuzzleEditor
-                  document={syncState.canonicalDocument}
-                  syncStatus={syncState.syncStatus}
-                  roundMetrics={roundMetricsMap}
-                  onChange={handlePuzzleChange}
-                />
-              </section>
-            ) : (
-              <section id="panel-text" role="tabpanel" aria-labelledby="tab-text">
-                <h2 className="mb-3 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-                  Text Editor · {activeTargetLabel}
-                </h2>
-                <TextEditorPanel
-                  draftText={syncState.draftText}
-                  syncStatus={syncState.syncStatus}
-                  diagnostics={activeDiagnostics}
-                  theme={theme}
-                  onChange={handleTextChange}
-                  onFormatCanonical={handleNormalizeText}
-                  onBlurFlush={() => flushTextDraft()}
-                />
-              </section>
-            )}
-          </div>
-        </main>
+              <div className="flex items-center gap-2">
+                {hasActiveTarget && syncState.canonicalDocument.instructions.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={handleLoadSampleSphere}
+                    className="rounded-lg border border-neutral-300 bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-800 transition hover:bg-neutral-200 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
+                  >
+                    Load Sample Sphere
+                  </button>
+                )}
+                <span className="rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-0.5 text-[11px] font-medium text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+                  Target: {activeTargetLabel}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleToggleRightPanel}
+                  aria-label="Collapse right panel"
+                  title="Hide pattern editor"
+                  className="flex h-7 w-7 items-center justify-center rounded-md border border-neutral-200 bg-white text-xs text-neutral-600 transition hover:bg-neutral-100 hover:text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
+                >
+                  ›
+                </button>
+              </div>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              {!hasActiveTarget ? (
+                <div className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50 p-6 text-center dark:border-neutral-700 dark:bg-neutral-800/50">
+                  <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">
+                    No Active Part Selected
+                  </h2>
+                  <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
+                    Add or select a part in the left panel, or switch to Continuous mode to author a
+                    pattern.
+                  </p>
+                </div>
+              ) : editorMode === "puzzle" ? (
+                <section id="panel-puzzle" role="tabpanel" aria-labelledby="tab-puzzle">
+                  <h2 className="mb-3 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                    Puzzle Editor · {activeTargetLabel}
+                  </h2>
+                  <PuzzleEditor
+                    document={syncState.canonicalDocument}
+                    syncStatus={syncState.syncStatus}
+                    roundMetrics={roundMetricsMap}
+                    onChange={handlePuzzleChange}
+                  />
+                </section>
+              ) : (
+                <section id="panel-text" role="tabpanel" aria-labelledby="tab-text">
+                  <h2 className="mb-3 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                    Text Editor · {activeTargetLabel}
+                  </h2>
+                  <TextEditorPanel
+                    draftText={syncState.draftText}
+                    syncStatus={syncState.syncStatus}
+                    diagnostics={activeDiagnostics}
+                    theme={theme}
+                    onChange={handleTextChange}
+                    onFormatCanonical={handleNormalizeText}
+                    onBlurFlush={() => flushTextDraft()}
+                  />
+                </section>
+              )}
+            </div>
+          </main>
+        )}
       </div>
 
       {/* Slim Bottom Status Bar */}

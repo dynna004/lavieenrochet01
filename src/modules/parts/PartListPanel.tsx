@@ -6,6 +6,7 @@ interface PartListPanelProps {
   constructionMode: ConstructionMode;
   parts: AmigurumiPart[];
   activePartId: string | null;
+  onCollapse?: () => void;
   onChangeConstructionMode: (mode: ConstructionMode) => void;
   onSelectPart: (partId: string) => void;
   onAddPart: (name: string) => void;
@@ -20,6 +21,7 @@ export function PartListPanel({
   constructionMode,
   parts,
   activePartId,
+  onCollapse,
   onChangeConstructionMode,
   onSelectPart,
   onAddPart,
@@ -77,9 +79,22 @@ export function PartListPanel({
       className="flex flex-col gap-3.5 rounded-xl border border-neutral-200 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
     >
       <div>
-        <span className="text-[11px] font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400">
-          Pattern Style
-        </span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400">
+            Pattern Style
+          </span>
+          {onCollapse && (
+            <button
+              type="button"
+              onClick={onCollapse}
+              aria-label="Collapse left panel"
+              title="Hide left panel"
+              className="flex h-6 w-6 items-center justify-center rounded-md border border-neutral-200 bg-white text-xs text-neutral-600 transition hover:bg-neutral-100 hover:text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
+            >
+              ‹
+            </button>
+          )}
+        </div>
         <div
           role="group"
           aria-label="Construction mode"
