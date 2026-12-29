@@ -8,9 +8,9 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { ThemeToggleButton, type ThemeMode } from "../../shared";
 import { buildSceneAssembly, computeSceneMeasurement, suggestDefaultEyeRound } from "../geometry";
 import {
-  createDefaultPartTransform,
   isTransformUpsideDown,
   PartListPanel,
+  PartTransformControls,
   toggleTransformUpsideDown,
   type PartTransform,
   type SafetyEyesConfig,
@@ -489,51 +489,6 @@ export function WorkspaceView({
     setIsEditingTitle(false);
   };
 
-  const handleAxisChange = (axisIndex: 0 | 1 | 2, rawValue: string) => {
-    if (!activePart) return;
-    const numeric = Number.parseFloat(rawValue);
-    if (!Number.isFinite(numeric)) return;
-
-    const nextPosition: [number, number, number] = [...activePart.transform.position];
-    nextPosition[axisIndex] = numeric;
-
-    onUpdatePartTransform(activePart.id, {
-      ...activePart.transform,
-      position: nextPosition,
-    });
-  };
-
-  /** Mengatur rotasi part dalam derajat (dikonversi ke radian untuk Three.js) agar mudah menyambungkan part. */
-  const handleRotationDegChange = (axisIndex: 0 | 1 | 2, rawValue: string) => {
-    if (!activePart) return;
-    const degrees = Number.parseFloat(rawValue);
-    if (!Number.isFinite(degrees)) return;
-
-    const nextRotation: [number, number, number] = [...activePart.transform.rotation];
-    nextRotation[axisIndex] = Number(((degrees * Math.PI) / 180).toFixed(4));
-
-    onUpdatePartTransform(activePart.id, {
-      ...activePart.transform,
-      rotation: nextRotation,
-    });
-  };
-
-  const handleUniformScaleChange = (rawValue: string) => {
-    if (!activePart) return;
-    const numeric = Number.parseFloat(rawValue);
-    if (!Number.isFinite(numeric) || numeric <= 0.1 || numeric > 5) return;
-
-    onUpdatePartTransform(activePart.id, {
-      ...activePart.transform,
-      scale: [numeric, numeric, numeric],
-    });
-  };
-
-  const handleResetTransform = () => {
-    if (!activePart) return;
-    onUpdatePartTransform(activePart.id, createDefaultPartTransform(activePart.order));
-  };
-
   const isTargetUpsideDown =
     project.constructionMode === "continuous"
       ? Boolean(project.appearance.continuousUpsideDown)
@@ -693,13 +648,13 @@ export function WorkspaceView({
 
       {/*
        * Tata letak studio full-viewport 3 kolom:
-       * - Kiri (260px): Parts + Yarn Color + Part Transform (scroll mandiri)
-       * - Tengah (1.45fr — KOTAK PALING BESAR): 3D Studio Viewport penuh tanpa gangguan
+       * - Kiri (300px): Parts + Yarn Color + Position & Size + Detail Tools (scroll mandiri)
+       * - Tengah (1.4fr — KOTAK PALING BESAR): 3D Studio Viewport penuh tanpa gangguan
        * - Kanan (0.95fr, min 380px): Pattern Editor (Puzzle & Text, scroll mandiri)
        */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 p-3 lg:grid-cols-[260px_minmax(0,1.45fr)_minmax(380px,0.95fr)]">
-        {/* Kolom Kiri: Parts, Warna Benang, dan Transformasi Perakitan */}
-        <div className="flex min-h-0 flex-col gap-3 lg:overflow-y-auto lg:pr-0.5">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 p-3 lg:grid-cols-[300px_minmax(0,1.4fr)_minmax(380px,0.95fr)]">
+        {/* Kolom Kiri: Parts, Warna Benang, Posisi & Detail Amigurumi */}
+        <div className="flex min-h-0 flex-col gap-3 lg:overflow-y-auto lg:pr-1">
           <PartListPanel
             constructionMode={project.constructionMode}
             parts={project.parts}
@@ -725,6 +680,14 @@ export function WorkspaceView({
             onTogglePartVisibility={onTogglePartVisibility}
             onRemovePart={onRemovePart}
           />
+
+          {/* Bagian Warna & Detail untuk target aktif */}
+          <div className="flex items-center gap-2 px-1 pt-1">
+            <span className="text-[11px] font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400">
+              {hasActiveTarget ? `Appearance · ${activeTargetLabel}` : "Appearance"}
+            </span>
+            <div className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+          </div>
 
           {/* Panel Appearance (Warna Benang + Palet Tersimpan) */}
           <section
@@ -763,6 +726,19 @@ export function WorkspaceView({
             )}
           </section>
 
+          {/* Panel Posisi & Ukuran Part (Position & Size) */}
+          {activePart && (
+            <PartTransformControls part={activePart} onUpdateTransform={onUpdatePartTransform} />
+          )}
+
+          {/* Bagian Detail & Pengukuran */}
+          <div className="flex items-center gap-2 px-1 pt-1">
+            <span className="text-[11px] font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400">
+              Details &amp; Measure
+            </span>
+            <div className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+          </div>
+
           {/* Panel Mata Amigurumi (Safety Eyes 3D) */}
           {hasActiveTarget && (
             <section
@@ -789,7 +765,7 @@ export function WorkspaceView({
             </section>
           )}
 
-          {/* Panel Titik Awal Round (Stitch Marker / BOR) & Geser Spiral */}
+          {/* Panel Penanda Awal Round (Round Marker) & Geser Spiral */}
           {hasActiveTarget && (
             <section
               aria-label="Stitch marker controls"
@@ -811,7 +787,7 @@ export function WorkspaceView({
             </section>
           )}
 
-          {/* Panel Alat Ukur Tinggi Asli & Kalibrasi Benang (Size & Height Ruler) */}
+          {/* Panel Alat Ukur Tinggi Asli & Kalibrasi Benang (Height & Size) */}
           <section
             aria-label="Size and height ruler controls"
             className="rounded-xl border border-neutral-200 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
@@ -831,103 +807,6 @@ export function WorkspaceView({
               }}
             />
           </section>
-
-          {/* Panel Transform Part untuk perakitan multi-part (FR-09 / T-09) */}
-          {activePart && (
-            <section
-              aria-label="Part transform controls"
-              className="space-y-2.5 rounded-xl border border-neutral-200 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900"
-            >
-              <div className="flex items-center justify-between gap-1.5">
-                <h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
-                  Transform · {activePart.name}
-                </h3>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    aria-label={`Flip ${activePart.name} upside down`}
-                    aria-pressed={isTransformUpsideDown(activePart.transform)}
-                    onClick={handleToggleUpsideDown}
-                    className={`rounded border px-2 py-0.5 text-[11px] font-medium transition ${
-                      isTransformUpsideDown(activePart.transform)
-                        ? "border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800 dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
-                        : "border-neutral-200 text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                    }`}
-                  >
-                    ⇅ Flip
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleResetTransform}
-                    className="rounded border border-neutral-200 px-2 py-0.5 text-[11px] text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800"
-                  >
-                    Reset
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-1.5">
-                {(["X", "Y", "Z"] as const).map((axisLabel, idx) => {
-                  const axisIndex = idx as 0 | 1 | 2;
-                  return (
-                    <label
-                      key={axisLabel}
-                      className="flex flex-col text-[11px] text-neutral-600 dark:text-neutral-400"
-                    >
-                      <span>Pos {axisLabel}</span>
-                      <input
-                        type="number"
-                        step="0.2"
-                        aria-label={`${activePart.name} Position ${axisLabel}`}
-                        value={activePart.transform.position[axisIndex]}
-                        onChange={(event) => handleAxisChange(axisIndex, event.target.value)}
-                        className="mt-0.5 rounded border border-neutral-300 bg-white px-1.5 py-1 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
-                      />
-                    </label>
-                  );
-                })}
-              </div>
-
-              <div className="grid grid-cols-3 gap-1.5">
-                {(["X", "Y", "Z"] as const).map((axisLabel, idx) => {
-                  const axisIndex = idx as 0 | 1 | 2;
-                  const degValue = Math.round(
-                    (activePart.transform.rotation[axisIndex] * 180) / Math.PI,
-                  );
-                  return (
-                    <label
-                      key={axisLabel}
-                      className="flex flex-col text-[11px] text-neutral-600 dark:text-neutral-400"
-                    >
-                      <span>Rot {axisLabel} (°)</span>
-                      <input
-                        type="number"
-                        step="15"
-                        aria-label={`${activePart.name} Rotation ${axisLabel}`}
-                        value={degValue}
-                        onChange={(event) => handleRotationDegChange(axisIndex, event.target.value)}
-                        className="mt-0.5 rounded border border-neutral-300 bg-white px-1.5 py-1 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
-                      />
-                    </label>
-                  );
-                })}
-              </div>
-
-              <label className="flex items-center justify-between gap-2 text-[11px] text-neutral-600 dark:text-neutral-400">
-                <span>Uniform Scale</span>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0.2"
-                  max="5"
-                  aria-label={`${activePart.name} Scale`}
-                  value={activePart.transform.scale[0]}
-                  onChange={(event) => handleUniformScaleChange(event.target.value)}
-                  className="w-20 rounded border border-neutral-300 bg-white px-2 py-1 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
-                />
-              </label>
-            </section>
-          )}
         </div>
 
         {/* Kolom Tengah Terbesar: 3D Studio Viewport */}

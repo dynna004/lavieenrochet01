@@ -1038,7 +1038,11 @@ export function ThreeAmigurumiCanvas({
         <WebGLContextGuard onContextLostChange={setIsContextLost} />
         {/* Pencahayaan studio 3-titik netral agar warna benang tampil akurat di mode terang maupun gelap */}
         <hemisphereLight
-          args={[isDarkTheme ? "#f5f5f5" : "#ffffff", isDarkTheme ? "#404040" : "#d4d4d4", isDarkTheme ? 1.0 : 0.92]}
+          args={[
+            isDarkTheme ? "#f5f5f5" : "#ffffff",
+            isDarkTheme ? "#404040" : "#d4d4d4",
+            isDarkTheme ? 1.0 : 0.92,
+          ]}
         />
         <directionalLight
           position={[4, 6.5, 5]}

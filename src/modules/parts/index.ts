@@ -1,4 +1,5 @@
 export { PartListPanel } from "./PartListPanel";
+export { PartTransformControls } from "./PartTransformControls";
 export {
   addPart,
   createDefaultPartTransform,

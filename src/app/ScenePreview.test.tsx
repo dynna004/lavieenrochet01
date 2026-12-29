@@ -337,9 +337,9 @@ describe("3D Preview & Part Assembly (T-08, T-09)", () => {
     expect(markerBtn).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText(/bor\(0°, 0st\/r\)/)).toBeInTheDocument();
 
-    // Select Start Angle 90° and Spiral Drift +0.25 st/round
-    fireEvent.click(screen.getByRole("button", { name: "90°" }));
-    fireEvent.click(screen.getByRole("button", { name: "+0.25" }));
+    // Select Start Side "Right" (90°) and Spiral Shift "Slight +" (+0.25 st/round)
+    fireEvent.click(screen.getByRole("button", { name: "Right" }));
+    fireEvent.click(screen.getByRole("button", { name: "Slight +" }));
     expect(screen.getByText(/bor\(90°, 0\.25st\/r\)/)).toBeInTheDocument();
 
     await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
@@ -568,5 +568,12 @@ describe("3D Preview & Part Assembly (T-08, T-09)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create Part" }));
     expect(screen.getByLabelText("Body Position Y")).toHaveValue(2);
     expect(screen.getByLabelText("Body Rotation Z")).toHaveValue(180);
+
+    // Friendly part size stepper (+/-) adjusts scale cleanly
+    expect(screen.getByLabelText("Body Scale")).toHaveValue(1);
+    fireEvent.click(screen.getByRole("button", { name: "Increase Body size" }));
+    expect(screen.getByLabelText("Body Scale")).toHaveValue(1.1);
+    fireEvent.click(screen.getByRole("button", { name: "Decrease Body size" }));
+    expect(screen.getByLabelText("Body Scale")).toHaveValue(1);
   }, 20000);
 });

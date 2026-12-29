@@ -206,7 +206,9 @@ describe("App Phase 2 — Project management, parts, and local persistence", () 
 
       // Create & open a project — dark mode persists into workspace and can be toggled back to light
       fireEvent.click(screen.getByRole("button", { name: "Create New Project" }));
-      fireEvent.change(screen.getByLabelText("Project Name"), { target: { value: "Neutral Bear" } });
+      fireEvent.change(screen.getByLabelText("Project Name"), {
+        target: { value: "Neutral Bear" },
+      });
       fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
       expect(await screen.findByRole("heading", { name: "Neutral Bear" })).toBeInTheDocument();
 
